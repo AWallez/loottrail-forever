@@ -2,6 +2,32 @@
 
 LootFinder Forever until 1.17.0.
 
+## 2.0.1
+
+### English
+
+Data update: the addon itself does not change.
+
+- 2 new creatures
+- Names found for 24 creatures
+- Loot or drop chances updated on 855 creatures and objects
+- Rewards updated on 3 quests
+- Places updated for 10 creatures and objects
+
+Sources: forever-db (December 27) and CMaNGOS classic-db (December 26).
+
+### Français
+
+Mise à jour des données : l'addon lui-même ne change pas.
+
+- 2 nouveaux monstres ou PNJ
+- Noms trouvés pour 24 monstres ou PNJ
+- Butin ou chances mis à jour pour 855 monstres et coffres
+- Récompenses mises à jour pour 3 quêtes
+- Emplacements mis à jour pour 10 monstres et coffres
+
+Sources : forever-db (27 décembre) et CMaNGOS classic-db (26 décembre).
+
 ## 2.0.0
 
 ### English
