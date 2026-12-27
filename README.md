@@ -64,7 +64,7 @@ Type `/loottrail error` in the game and paste what it shows in an [issue](../../
 
 ## Credits and license
 
-LootTrail Forever is released under the [GPL v3](LootTrailForever_Dev/LICENSE). Classic's data comes from CMaNGOS classic-db (GPL-3.0). Forever's own comes from forever-db by Fatedfr (GPL-3.0), which gathers several sources, including Forever Drop Tables (CC BY-SA 4.0). The [full credits](LootTrailForever_Dev/CREDITS.md) name them all.
+LootTrail Forever is released under the [GPL v3](LICENSE). Classic's data comes from CMaNGOS classic-db (GPL-3.0). Forever's own comes from forever-db by Fatedfr (GPL-3.0), which gathers several sources, including Forever Drop Tables (CC BY-SA 4.0). The [full credits](LootTrailForever_Dev/CREDITS.md) name them all.
 
 World of Warcraft content and materials are trademarks and copyrights of Blizzard Entertainment. This addon is not affiliated with Blizzard or with any of the projects it uses or reads.
 
@@ -105,6 +105,6 @@ Tapez `/loottrail erreur` en jeu et collez ce qu'il affiche dans une [issue](../
 
 ## Crédits et licence
 
-LootTrail Forever est distribué sous licence [GPL v3](LootTrailForever_Dev/LICENSE). Les données de Classic viennent de CMaNGOS classic-db (GPL-3.0). Celles propres à Forever viennent de forever-db de Fatedfr (GPL-3.0), qui réunit plusieurs sources, dont Forever Drop Tables (CC BY-SA 4.0). Les [crédits complets](LootTrailForever_Dev/CREDITS.md) les citent toutes.
+LootTrail Forever est distribué sous licence [GPL v3](LICENSE). Les données de Classic viennent de CMaNGOS classic-db (GPL-3.0). Celles propres à Forever viennent de forever-db de Fatedfr (GPL-3.0), qui réunit plusieurs sources, dont Forever Drop Tables (CC BY-SA 4.0). Les [crédits complets](LootTrailForever_Dev/CREDITS.md) les citent toutes.
 
 World of Warcraft et son contenu sont des marques et des œuvres protégées de Blizzard Entertainment. Cet addon n'a aucun lien avec Blizzard ni avec les projets qu'il utilise ou lit.
