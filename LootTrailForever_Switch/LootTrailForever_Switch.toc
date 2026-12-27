@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: LootTrail Forever |cff33ff99Switch|r
+## Notes: /ltf switches between the CurseForge copy of LootTrail Forever and the development one.
+## Notes-frFR: /ltf passe de la version CurseForge de LootTrail Forever à la version Dev, et inversement.
+## Author: AWallez
+## Version: 1.0
+
+Switch.lua

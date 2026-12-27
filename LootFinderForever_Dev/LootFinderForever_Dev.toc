@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: LootFinder Forever |cff808080(former settings)|r
+## Notes: LootFinder Forever is now LootTrail Forever. This folder only brings your former settings to it: leave it on, it does nothing else.
+## Notes-frFR: LootFinder Forever s'appelle maintenant LootTrail Forever. Ce dossier sert seulement à lui transmettre vos anciens réglages : laissez-le activé, il ne fait rien d'autre.
+## Author: AWallez
+## Version: 2.0.0-dev
+## SavedVariables: LootFinderForever_DevDB
+## X-License: GPL-3.0
+
+Former.lua

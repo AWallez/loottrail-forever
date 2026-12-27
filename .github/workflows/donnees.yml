@@ -1,0 +1,134 @@
+# Every three days: the last data of forever-db and ClassicDB, a new version of
+# the addon if something changed, sent to CurseForge. Looks every morning, so
+# that a day that went wrong is caught up the next one.
+# Nothing goes out when a check says no: an issue tells what happened.
+name: Mise à jour des données
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      envoi:
+        description: "Publier pour de vrai (sinon : un essai, rien n'est envoyé)"
+        type: boolean
+        default: false
+      accepter:
+        description: "Accepter ce qu'un contrôle a refusé, après l'avoir regardé"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: publication
+
+jobs:
+  donnees:
+    runs-on: windows-latest # the tools: PowerShell and C# for one of them
+    timeout-minutes: 90
+    environment: curseforge
+    permissions:
+      contents: write
+      issues: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      LOOTTRAIL_WORK: ${{ github.workspace }}\reprise\sources
+      TOOLS: LootTrailForever_Dev/tools
+      REAL: ${{ github.event_name == 'schedule' || inputs.envoi }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Trois jours depuis la dernière version ?
+        id: due
+        run: |
+          go=yes
+          [ "$GITHUB_EVENT_NAME" = schedule ] && go=$(python -I $TOOLS/release.py due 3)
+          echo "go=$go" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Prendre et refaire les données
+        id: data
+        if: steps.due.outputs.go == 'yes'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ACCEPT: ${{ inputs.accepter && '--accepter' || '' }}
+        run: |
+          python -I $TOOLS/update.py $ACCEPT
+          state=$(python -I $TOOLS/release.py state)
+          echo "state=$state" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Tests
+        if: steps.data.outputs.state == 'pret'
+        run: node banc-de-test/lancer.mjs --together 4 --new-data
+
+      - name: Fabriquer la version
+        id: build
+        if: steps.data.outputs.state == 'pret'
+        run: |
+          version=$(python -I $TOOLS/release.py next)
+          python -I $TOOLS/release.py stamp "$version"
+          python -I $TOOLS/release.py notes "$version" "$RUNNER_TEMP/notes.md"
+          powershell -NoProfile -ExecutionPolicy Bypass -File LootTrailForever_Dev/publish.ps1
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.build.outputs.version
+        with:
+          name: LootTrailForever-${{ steps.build.outputs.version }}
+          path: LootTrailForever_Dev/dist/*.zip
+
+      - name: Envoyer sur CurseForge
+        id: send
+        if: steps.build.outputs.version
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add LootTrailForever_Dev banc-de-test/bench/regress.txt
+          git commit -q -m "Donnees : version $VERSION"
+          git push --dry-run -q origin HEAD:main
+          dry=--dry; [ "$REAL" = true ] && dry=
+          python -I $TOOLS/release.py send "LootTrailForever_Dev/dist/LootTrailForever-$VERSION.zip" "$RUNNER_TEMP/notes.md" $dry
+
+      - name: Enregistrer la version
+        if: steps.build.outputs.version && env.REAL == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          git tag -a "v$VERSION" -m "v$VERSION"
+          git push -q origin HEAD:main "v$VERSION"
+          gh release create "v$VERSION" "LootTrailForever_Dev/dist/LootTrailForever-$VERSION.zip" --title "LootTrail Forever $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Prévenir
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SENT: ${{ steps.send.outcome }}
+          DATA: ${{ steps.data.outcome }}
+          VERSION: ${{ steps.build.outputs.version }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          sent="rien n'a été envoyé"
+          [ "$SENT" = success ] && [ "$REAL" = true ] && sent="mais la version $VERSION est déjà sur CurseForge : l'enregistrer ici à la main (commit et étiquette) avant la prochaine"
+          {
+            echo "La mise à jour des données s'est arrêtée, $sent."
+            echo
+            echo "Le détail : $RUN"
+            echo
+            [ "$DATA" = failure ] && python -I $TOOLS/release.py why || true
+            echo
+            echo "Si un contrôle a refusé des données et que c'est normal, relancer la tâche à la main en cochant « Accepter »."
+          } > "$RUNNER_TEMP/issue.md"
+          title="Mise à jour des données arrêtée"
+          n=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file "$RUNNER_TEMP/issue.md"
+          else gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md" --assignee "$GITHUB_REPOSITORY_OWNER"; fi

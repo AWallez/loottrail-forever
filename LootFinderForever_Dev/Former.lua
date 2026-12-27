@@ -1,0 +1,5 @@
+-- LootFinder Forever is now LootTrail Forever. The game gives an addon the
+-- saved data of its own folder only: this one, with the former name, lets the
+-- new one read what the former kept (LootTrail's Core.lua, FORMER_DB), and
+-- the keys it had (Bindings.xml). Nothing runs here; the folder goes away in
+-- a few versions.

@@ -1,0 +1,79 @@
+## Interface: 16001
+## Title: LootTrail Forever |cffff8000DEV|r
+## Notes: Where every item in WoW Forever comes from, and where to farm it: drop chances, best places, map and farm routes.
+## Notes-frFR: D'où vient chaque objet de WoW Forever, et où le farmer : taux de butin, meilleurs endroits, carte et routes de farm.
+## Author: AWallez
+## Version: 2.0.0-dev
+## IconTexture: Interface\AddOns\LootTrailForever_Dev\Media\Logo
+## SavedVariables: LootTrailForever_DevDB
+## OptionalDeps: LootFinderForever_Dev, Polestar, ForeverDungeonJournal, QuestieDB, AtlasLootClassic, DropTables_Data
+## AddonCompartmentFunc: LootTrailForever_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: LootTrailForever_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: LootTrailForever_OnAddonCompartmentLeave
+## X-License: GPL-3.0
+
+Locales.lua
+Data\Meta.lua
+Data\References.lua
+Data\Containers.lua
+Data\Creatures.lua
+Data\Objects.lua
+Data\ObjectKinds.lua
+Data\Locks.lua
+Data\Names.lua
+Data\ObjectLocales.lua
+Data\Places.lua
+Data\Spawns.lua
+Data\Patrols.lua
+Data\Sources.lua
+Data\Respawns.lua
+Data\Maps.lua
+Data\Forever.lua
+Data\Nodes.lua
+Data\Crafts.lua
+Data\Dungeons.lua
+Data\Friends.lua
+Core.lua
+Location.lua
+Locks.lua
+MapArt.lua
+Obtain.lua
+Learn.lua
+Personal.lua
+Stats.lua
+Sources.lua
+Rules.lua
+Readers.lua
+Groups.lua
+Wishlist.lua
+Priority.lua
+Guide.lua
+Dungeon.lua
+Layers.lua
+Laps.lua
+Routes.lua
+Pins.lua
+Search.lua
+Camps.lua
+UI.lua
+Welcome.lua
+CampsPage.lua
+Loot.lua
+RulesPane.lua
+Settings.lua
+Main.lua
+SearchPane.lua
+PlacesPane.lua
+ListAdd.lua
+ListBoxes.lua
+WishPane.lua
+RaresPane.lua
+MapPane.lua
+MapWindow.lua
+RouteWindow.lua
+RouteFix.lua
+CampsMap.lua
+Minimap.lua
+Tooltip.lua
+FarmWindow.lua
+Combat.lua

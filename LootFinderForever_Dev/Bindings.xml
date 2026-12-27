@@ -1,0 +1,32 @@
+<!-- The former actions, hidden from the Keybindings page: as long as the game
+     knows them, LootTrail can read which keys they had and take them over
+     (its Core.lua, moveFormerKeys). They do nothing. -->
+<Bindings>
+	<Binding name="LOOTODDS_OPEN" hidden="true">
+		local _
+	</Binding>
+	<Binding name="LOOTFINDER_FARM" hidden="true">
+		local _
+	</Binding>
+	<Binding name="LOOTFINDER_SEARCH" hidden="true">
+		local _
+	</Binding>
+	<Binding name="LOOTFINDER_WISH" hidden="true">
+		local _
+	</Binding>
+	<Binding name="LOOTFINDER_FOLLOW" hidden="true">
+		local _
+	</Binding>
+	<Binding name="LOOTFINDER_MAP" hidden="true">
+		local _
+	</Binding>
+	<Binding name="LOOTFINDER_POINTS" hidden="true">
+		local _
+	</Binding>
+	<Binding name="LOOTFINDER_ROUTE" hidden="true">
+		local _
+	</Binding>
+	<Binding name="LOOTFINDER_PAUSE" hidden="true">
+		local _
+	</Binding>
+</Bindings>

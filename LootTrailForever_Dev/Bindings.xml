@@ -1,0 +1,32 @@
+<!-- Loaded by the client from the addon root: never list it in the .toc.
+     The Keybindings page titles the section with _G[category], so the row
+     shows under "LootTrail Forever" (BINDING_HEADER_LOOTTRAIL, set in Locales.lua). -->
+<Bindings>
+	<Binding name="LOOTTRAIL_OPEN" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_OpenHovered()
+	</Binding>
+	<Binding name="LOOTTRAIL_FARM" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_ToggleFarm()
+	</Binding>
+	<Binding name="LOOTTRAIL_SEARCH" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_Key("search")
+	</Binding>
+	<Binding name="LOOTTRAIL_WISH" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_Key("wish")
+	</Binding>
+	<Binding name="LOOTTRAIL_FOLLOW" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_Key("follow")
+	</Binding>
+	<Binding name="LOOTTRAIL_MAP" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_Key("map")
+	</Binding>
+	<Binding name="LOOTTRAIL_POINTS" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_Key("points")
+	</Binding>
+	<Binding name="LOOTTRAIL_ROUTE" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_Key("route")
+	</Binding>
+	<Binding name="LOOTTRAIL_PAUSE" category="BINDING_HEADER_LOOTTRAIL">
+		LootTrailForever_Key("pause")
+	</Binding>
+</Bindings>

@@ -1,0 +1,9 @@
+# personal data and session copies, never in the history
+reprise/
+# built zip
+LootTrailForever_Dev/dist/
+# bench copies, rebuilt before each test run (bench/ext holds other authors' data)
+banc-de-test/bench/dev/
+banc-de-test/bench/orig/
+banc-de-test/bench/ext/
+*.bak

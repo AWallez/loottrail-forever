@@ -1,0 +1,95 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lua bench</title>
+<script src="https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/luaparse@0.3.1/luaparse.js"></script>
+<pre id="out">ready</pre>
+<script>
+const F = window.fengari, lua = F.lua, lauxlib = F.lauxlib, lualib = F.lualib, to = F.to_luastring;
+async function bytes(path) {
+  const r = await fetch('/' + path);
+  if (!r.ok) throw new Error(path + ' ' + r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}
+async function tocFiles(root) {
+  const t = new TextDecoder().decode(await bytes(root + (root.endsWith('orig') ? '/LootFinderForever.toc' : '/LootTrailForever.toc')));
+  return t.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#')).map(s => s.replace(/\\/g, '/'));
+}
+// 5.1 syntax check of every file of the TOC (data files left out: huge)
+async function syntax(root) {
+  const out = [];
+  for (const f of await tocFiles(root)) {
+    if (f.startsWith('Data/')) continue;
+    const src = new TextDecoder().decode(await bytes(root + '/' + f));
+    try { luaparse.parse(src, { luaVersion: '5.1' }); } catch (e) { out.push(f + ': ' + e.message); }
+  }
+  return out.length ? out : 'syntax ok (Lua 5.1)';
+}
+// Runs a Lua script with the addon's files preloaded as _G.FILES[name] = chunk source.
+async function run(root, script, opts) {
+  opts = opts || {};
+  const L = lauxlib.luaL_newstate();
+  lualib.luaL_openlibs(L);
+  const lines = [];
+  lua.lua_pushcfunction(L, function (L) {
+    const n = lua.lua_gettop(L), a = [];
+    for (let i = 1; i <= n; i++) { a.push(F.to_jsstring(lauxlib.luaL_tolstring(L, i))); lua.lua_pop(L, 1); }
+    lines.push(a.join('\t')); return 0;
+  });
+  lua.lua_setglobal(L, to('print'));
+  lua.lua_newtable(L);
+  const files = await tocFiles(root);
+  let i = 0;
+  lua.lua_newtable(L); // order
+  for (const f of files) {
+    if (opts.skip && opts.skip.test(f)) continue;
+    const b = await bytes(root + '/' + f);
+    lua.lua_pushlstring(L, b, b.length);
+    lua.lua_setfield(L, -3, to(f));
+    lua.lua_pushstring(L, to(f));
+    lua.lua_rawseti(L, -2, ++i);
+  }
+  lua.lua_setglobal(L, to('ORDER'));
+  lua.lua_setglobal(L, to('FILES'));
+  lua.lua_newtable(L);
+  for (const f of (opts.extra || [])) { const b = await bytes('bench/ext/' + f); lua.lua_pushlstring(L, b, b.length); lua.lua_setfield(L, -2, to(f)); }
+  lua.lua_setglobal(L, to('EXT'));
+  for (const s of script) {
+    const b = await bytes(s);
+    let st = lauxlib.luaL_loadbuffer(L, b, b.length, to('@' + s));
+    if (st === lua.LUA_OK) {
+      lua.lua_getglobal(L, to('debug')); lua.lua_getfield(L, -1, to('traceback')); lua.lua_remove(L, -2);
+      lua.lua_insert(L, -2);
+      st = lua.lua_pcall(L, 0, 0, -2);
+    }
+    if (st !== lua.LUA_OK) { lines.push('ERROR ' + F.to_jsstring(lua.lua_tostring(L, -1))); break; }
+  }
+  const text = lines.join('\n');
+  document.getElementById('out').textContent = text;
+  return text;
+}
+// go('tests8') runs one batch against bench/dev; SEQ() all of them, one after
+// the other (T.done at the end); fails('tests8') what a batch had to say.
+const T = {};
+const EXT_ALL = ("AL_Droprate AL_ItemDB AL_data AL_data_tbc AL_droprate_data ArrowNpcIds Codex Dungeons Dungeons1 " +
+  "FDB Factions1 Index Instances1 Items1 Items2 Items3 Items4 Items5 Items6 Meta Mounts1 Npcs1 Npcs2 Npcs3 Objects1 " +
+  "Pets1 Professions1 Q_drops Q_fixes Quests1 Quests2 Rares1 RecipeTrainers1 Recipes1 Roles1 SharedLoot Skills1 " +
+  "Spells1 Tabards1 Treasures1 Zones1").split(' ').map(f => f + '.lua').concat('codex_order.txt');
+const BATCH = {
+  switch: [['bench/mock.lua', 'bench/switch_src.lua', 'bench/switch_test.lua']],
+  saved: [['bench/mock.lua', 'bench/upgrade.lua'], { extra: ['saved.lua'] }], // by hand: a copy of a real settings file in bench/ext
+  regress: [['bench/mock.lua', 'bench/regress.lua'], { skip: /^Data\/Forever\.lua$/ }],
+  tests3: [['bench/mock.lua', 'bench/skip.lua', 'bench/tests3.lua'], { extra: EXT_ALL }],
+  tests4: [['bench/mock.lua', 'bench/skip.lua', 'bench/tests4.lua'], { extra: EXT_ALL }],
+};
+async function go(n) {
+  const b = BATCH[n] || [['bench/mock.lua', 'bench/' + n + '.lua']];
+  return T[n] = await run('bench/dev', b[0], b[1]);
+}
+async function SEQ() {
+  T.done = false;
+  for (const n of ['upgrade', 'upgrade17', 'tests34', 'tests33', 'tests32', 'tests31', 'tests30', 'tests29', 'tests28', 'tests27', 'tests26', 'tests25', 'tests24', 'tests23', 'tests22', 'tests21', 'tests20', 'tests19', 'tests18', 'tests17', 'tests16', 'tests15', 'tests14', 'tests13', 'tests12', 'tests11', 'tests10', 'tests9', 'tests8', 'tests7', 'tests', 'tests2', 'tests5', 'tests6', 'switch', 'regress', 'tests4', 'tests3']) await go(n);
+  T.done = true;
+}
+const fails = n => (T[n] || '').split('\n').filter(l => /FAIL|ERROR|rror:|passed|PASS \d|lines/.test(l)).slice(0, 40).join('\n');
+</script>
