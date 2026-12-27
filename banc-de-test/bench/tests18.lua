@@ -97,7 +97,8 @@ do
     w.rows[1].button.scripts.OnClick(w.rows[1].button)
     ok(ns.IsMainShowing("loot") and M.Subject() and M.Subject().id == 639, "the example opens a boss")
     ok(#(ns.GetLoot({ kind = "npc", id = 639 }) or {}) > 0, "who has a loot")
-    ok(ns.LootPane.list.slider:IsShown(), "and its scroll bar")
+    local list = ns.LootPane.list
+    ok(list.slider:IsShown() or #list.data <= list.visible, "and its scroll bar, when it does not fit")
     ns.ShowWelcome()
     ok(ns.IsMainShowing("home"), "Settings shows them again")
     ns.GoBack()

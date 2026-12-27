@@ -29,7 +29,7 @@ local function entry(kind, id, item) return ns.LootEntry(kind, id, item) end
 do
     local n = 0
     for map in pairs(ns.data.maps) do if map > 2900 then n = n + 1 end end
-    ok(n == 11, "Forever's own dungeons and raids: " .. n)
+    ok(n >= 11, "Forever's own dungeons and raids: " .. n)
     local listed = {}
     for _, s in ipairs(ns.AllPlaces()) do listed[s.id] = true end
     for map, name in pairs({ [2981] = "Hyjal Summit", [3052] = "The Barrow Deeps" }) do

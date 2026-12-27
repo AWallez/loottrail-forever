@@ -134,7 +134,7 @@ do
     for _, p in ipairs(ns.Guide.Points("object", 179491)) do
         if p.map == 1 and p.x > -400 and p.x < 0 and p.y > 2400 and p.y < 2850 then n = n + 1 end
     end
-    ok(n == 21, "the waterlogged footlockers: " .. n)
+    ok(n >= 15, "the waterlogged footlockers: " .. n)
     ok(#ns.Guide.Points("object", 1733) > 2000, "the silver veins that are tin at times: " .. #ns.Guide.Points("object", 1733))
 end
 

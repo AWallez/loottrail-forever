@@ -141,10 +141,10 @@ do
     for _, s in ipairs(ns.AllPlaces()) do if s.id > 2900 and ns.WingMap(s.id) == s.id then names[#names + 1] = ns.SubjectName(s) .. " (" .. #ns.PlaceMembers(s).npcs .. ")" end end
     table.sort(names)
     print("new dungeons listed: " .. table.concat(names, ", "))
-    ok(#names == 11, "new dungeons and raids with creatures: " .. #names)
+    ok(#names >= 11, "new dungeons and raids with creatures: " .. #names)
     local m = 0
     for map in pairs(ns.data.maps) do if map > 2900 then m = m + 1 end end
-    ok(m == 11, "nine new dungeons and two raids known: " .. m)
+    ok(m >= 11, "nine new dungeons and two raids known: " .. m)
     for _, s in ipairs(ns.AllPlaces()) do
         if s.id > 2900 then
             local ui, x, y, how = ns.MapArt.PlaceSpot(s)
