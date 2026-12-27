@@ -5,7 +5,8 @@ r"""Publishes a version: what the GitHub workflows call (.github/workflows).
     python -I release.py state                  what update.py ended with: rien, essai, pret, bloque
     python -I release.py why                    what stopped it
     python -I release.py stamp 2.0.1            writes it in the .toc
-    python -I release.py notes 2.0.1 <file>     what a data update brings, from update.py's resultat.json
+    python -I release.py notes 2.0.1 <file>     what a data update brings, from update.py's resultat.json;
+                                                also put on top of CHANGELOG.md
     python -I release.py send <zip> <notes> [--dry]
                                                 to CurseForge, with the key in CF_API_KEY
 
@@ -24,6 +25,7 @@ import uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOC = os.path.normpath(os.path.join(HERE, "..", "LootTrailForever_Dev.toc"))
 WORK = os.path.normpath(os.environ.get("LOOTTRAIL_WORK") or os.path.join(HERE, "..", "..", "reprise", "sources"))
+LOG = os.path.normpath(os.path.join(HERE, "..", "..", "CHANGELOG.md"))
 PROJECT = 1818697  # curseforge.com/wow/addons/loottrail-forever
 SITE = "https://wow.curseforge.com/api/"
 FOREVER = 88568  # CurseForge's number for the versions of WoW Forever
@@ -151,6 +153,11 @@ def main(what, *args):
         text = notes(args[0], outcome())
         with open(args[1], "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
+        with open(LOG, encoding="utf-8", newline="") as f:
+            log = f.read()
+        head, last_one = log.split("\n## ", 1)
+        with open(LOG, "w", encoding="utf-8", newline="") as f:
+            f.write(head + "\n" + text + "\n## " + last_one)
         print(text)
     elif what == "send":
         send(args[0], args[1], "--dry" in args)
