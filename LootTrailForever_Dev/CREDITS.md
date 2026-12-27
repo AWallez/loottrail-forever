@@ -58,6 +58,15 @@ some chances: none is copied here.
   by using another one, fishing pools, quest letters, how many of an item a
   quest gives.
 
+## What vendors ask (Data/Prices.lua)
+
+- From AllTheThings (MIT, copyright (c) 2026 AllTheThings WoW Addon),
+  https://github.com/ATTWoWAddon/AllTheThings, changed: the currencies and
+  items a vendor takes, the standing a vendor asks for.
+- From forever-db by Fatedfr (GPL-3.0), changed: the standing an item asks for,
+  Forever's own prices, the side a vendor serves.
+- From CMaNGOS classic-db (GPL-3.0): the standing Classic's vendors ask for.
+
 ## Read while installed, never copied
 
 Polestar, Dungeon Journal, AtlasLoot, Questie, forever-db and Forever Drop

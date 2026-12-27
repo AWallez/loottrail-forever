@@ -791,6 +791,23 @@ local function withSteps(rows, nearest)
     return out, #rows
 end
 
+-- The vendors, those of the character's own side first, each over what it
+-- asks: a standing, currencies, items to hand over.
+local function withTerms(rows, cmp)
+    table.sort(rows, function(a, b)
+        if a.other ~= b.other then return b.other end
+        return cmp(a, b)
+    end)
+    local out = {}
+    for _, r in ipairs(rows) do
+        out[#out + 1] = r
+        for _, t in ipairs(ns.VendorTerms(r.item, r.src.id)) do
+            out[#out + 1] = { kind = "term", term = t, id = t.kind == "item" and t.id or nil, other = r.other }
+        end
+    end
+    return out, #rows
+end
+
 local function sourceRows(data, s)
     local Search = ns.Search
     if not Search.IsIndexed() then
@@ -843,10 +860,11 @@ local function sourceRows(data, s)
     end
     -- vendors (price and stock): always there, 100 %
     local vendors = {}
-    local price, count = ns.ItemPrice(s.id)
+    local _, count = ns.ItemPrice(s.id)
     for _, v in ipairs(ns.ItemVendors(s.id)) do
         local ref = { kind = "npc", id = v.npc }
-        local row = { kind = "vendor", src = ref, p = 1, price = price, count = count, max = v.max }
+        local row = { kind = "vendor", src = ref, p = 1, count = count, max = v.max, item = s.id,
+            other = not ns.VendorServes(v.npc) }
         if sourceShown(ref) and filtersPass(row) then
             vendors[#vendors + 1] = row
         end
@@ -901,6 +919,8 @@ local function sourceRows(data, s)
         for _, sec in ipairs(shown) do
             if sec.rows == quests then
                 section(sec.key, sec.title, withSteps(quests))
+            elseif sec.rows == vendors then
+                section(sec.key, sec.title, withTerms(vendors, cmp))
             else
                 section(sec.key, sec.title, sec.rows)
             end
@@ -914,8 +934,7 @@ local function sourceRows(data, s)
             end
         end
         if show == "vendor" then
-            table.sort(vendors, cmp)
-            section("src:vendor", "SRC_VENDOR", vendors)
+            section("src:vendor", "SRC_VENDOR", withTerms(vendors, cmp))
         end
         if show == "quest" then
             table.sort(quests, cmp)
@@ -1000,7 +1019,7 @@ local function npcRows(data, s)
         local sold = {}
         for _, v in ipairs(ns.NpcSells(s.id)) do
             if searchText == "" or ns.Matches(ns.SubjectName({ kind = "item", id = v.item }), searchText) then
-                sold[#sold + 1] = { kind = "sold", id = v.item, max = v.max }
+                sold[#sold + 1] = { kind = "sold", id = v.item, max = v.max, vendor = s.id }
             end
         end
         table.sort(sold, function(a, b)
@@ -1670,30 +1689,43 @@ local function memberShots(d)
 end
 
 local function vendorInfo(d, tip)
-    -- level · where · how far · price · limited stock
+    -- not one's side · price · level · where · how far · limited stock: a
+    -- narrow window cuts the end, never the price
     local src = d.src
     local info = { d.how }
+    if d.other then info[#info + 1] = "|cffff6060" .. L.OTHER_SIDE .. "|r" end
+    local price, paid = ns.CostText(d.item, src.id)
+    if paid then
+        -- currencies, items: on the rows under it
+    elseif d.count and d.count > 1 then
+        info[#info + 1] = L.PRICE_LOT:format(price, d.count)
+    else
+        info[#info + 1] = price
+    end
     if not tip then
         info[#info + 1] = ns.NpcLevelText(src.id)
         info[#info + 1] = ns.PlaceText("npc", src.id)
     end
     local dist = ns.Guide.Distance("npc", src.id)
     if dist then info[#info + 1] = ns.AwayText(dist) end
-    if d.count and d.count > 1 then
-        info[#info + 1] = L.PRICE_LOT:format(ns.PriceText(d.price), d.count)
-    else
-        info[#info + 1] = ns.PriceText(d.price)
-    end
     if d.max and d.max > 0 then info[#info + 1] = L.STOCK:format(d.max) end
     return info
 end
 
-local function soldInfo(d)
-    -- what a vendor sells: the lot and the limited stock
+local function soldInfo(d, tip)
+    -- what a vendor sells: the lot and the limited stock (its tooltip says
+    -- the rest on lines of their own)
     local _, count = ns.ItemPrice(d.id)
     local info = {}
     if count and count > 1 then info[#info + 1] = L.LOT:format(count) end
     if d.max and d.max > 0 then info[#info + 1] = L.STOCK:format(d.max) end
+    -- the standing a faction asks, as long as the character has it not
+    for _, t in ipairs(tip and {} or ns.VendorTerms(d.id, d.vendor)) do
+        if t.kind == "rep" then
+            local text, _, ok = ns.TermInfo(t)
+            if ok ~= true then info[#info + 1] = ns.TermColor(ok, text) .. "|cffa0a0a0" end
+        end
+    end
     return info
 end
 
@@ -1879,6 +1911,11 @@ local function setRow(row, d)
         -- always there, so 100 % like any sure source
         ns.RowAsEntry2(row, ns.SubjectIcon(d.src), ns.Wish.NpcStar(d.src) .. ns.SubjectLabel(d.src),
             table.concat(vendorInfo(d), " · "), ns.FormatPct(1))
+    elseif d.kind == "term" then
+        -- "Exalted with Stormpike Guard   Friendly 2,340 / 6,000", "75 x Tarnished Undermine Real   12 / 75"
+        local text, progress, ok, icon = ns.TermInfo(d.term)
+        ns.RowAsEntry2(row, icon or QUESTION_MARK, text, nil, progress and ns.TermColor(ok, progress) or "",
+            d.id and ((GetItemQualityByID and GetItemQualityByID(d.id)) or 1) or nil, 22)
     elseif d.kind == "craft" then
         -- the profession and its level over how it is learnt; its items under it
         ns.RowAsEntry2(row, ns.CraftIcon(d.craft), "|cffffd100" .. ns.CraftText(d.craft) .. "|r",
@@ -1931,11 +1968,11 @@ local function setRow(row, d)
         local name = ns.SubjectName({ kind = "item", id = d.id }) or L.UNKNOWN_ITEM:format(d.id)
         -- the price on the right, the lot and the limited stock after the name
         local text = ns.QualityHex(q) .. name .. "|r"
-        local price = ns.ItemPrice(d.id)
+        local price = ns.CostText(d.id, d.vendor)
         local info = soldInfo(d)
         if #info > 0 then text = text .. " |cffa0a0a0(" .. table.concat(info, " · ") .. ")|r" end
         ns.RowAsEntry(row, (GetItemIconByID and GetItemIconByID(d.id)) or QUESTION_MARK, text,
-            ns.PriceText(price), q)
+            price, q)
     elseif d.kind == "tranche" then
         local text, chance = trancheTexts(d)
         ns.RowAsHeader(row, text, not M.IsTrancheOpen(d.ref), GameFontHighlightSmall, 14)
@@ -1966,7 +2003,7 @@ local TALL_ROWS = { source = true, vendor = true, quest = true, given = true, me
     craft = true, step = true }
 
 -- The rows that are an item: a click opens its page.
-local ITEM_ROWS = { sold = true, use = true, part = true, reward = true, recipe = true, way = true }
+local ITEM_ROWS = { sold = true, use = true, part = true, reward = true, recipe = true, way = true, term = true }
 local function rowItem(e)
     return (not e.kind or ITEM_ROWS[e.kind]) and e.id and { kind = "item", id = e.id } or nil
 end
@@ -1984,6 +2021,7 @@ local function rowDetails(e)
         chance = ns.FormatChance(e.p, false, entry and entry.thin) .. ns.RateMark(entry)
     elseif e.kind == "vendor" then
         tipLine(table.concat(vendorInfo(e, true), " · "))
+        ns.TipTerms(GameTooltip, e.item, e.src.id)
         chance = ns.FormatPct(1)
     elseif e.kind == "member" then
         tipLine(table.concat(memberInfo(e, true), " · "))
@@ -1993,9 +2031,14 @@ local function rowDetails(e)
             GameTooltip:AddLine(ns.CountText("MORE_COUNT", #shots - SHOTS_TIP), 0.6, 0.6, 0.6)
         end
     elseif e.kind == "sold" then
-        local info = soldInfo(e)
-        table.insert(info, 1, ns.PriceText((ns.ItemPrice(e.id))))
+        local info = soldInfo(e, true)
+        local price, paid = ns.CostText(e.id, e.vendor)
+        if not paid then table.insert(info, 1, price) end
         tipLine(table.concat(info, " · "))
+        ns.TipTerms(GameTooltip, e.id, e.vendor)
+    elseif e.kind == "term" then
+        local _, progress, ok = ns.TermInfo(e.term)
+        if progress then GameTooltip:AddLine(ns.TermColor(ok, progress)) end
     elseif e.kind == "use" then
         tipLine(L.USE_WITH:format(ns.ItemText(e.tool)))
     elseif e.kind == "way" then
@@ -2134,6 +2177,19 @@ function ns.ItemRowEnter(row)
         GameTooltip:AddLine(ns.SubjectName(e.src), 1, 1, 1)
         GameTooltip:AddLine(L.FISHING_TIP, 0.8, 0.8, 0.8)
         rowDetails(e)
+        GameTooltip:Show()
+        return
+    end
+    if e.kind == "term" and not e.id then
+        -- a currency: the game's own words on it; a standing: how far the character is
+        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+        local text, progress, ok, _, left = ns.TermInfo(e.term)
+        if not (e.term.kind == "currency" and GameTooltip.SetCurrencyByID
+            and pcall(GameTooltip.SetCurrencyByID, GameTooltip, e.term.id)) then
+            GameTooltip:AddLine(text, 1, 0.82, 0, true)
+        end
+        if progress then GameTooltip:AddLine(ns.TermColor(ok, progress)) end
+        tipLine(left)
         GameTooltip:Show()
         return
     end

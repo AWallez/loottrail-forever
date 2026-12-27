@@ -9,8 +9,9 @@ GitHub la lance tout seul (.github/workflows). Rien du jeu n'est demandé : ce
 que les outils prennent dans ses fichiers est dans client/ (client_tables.py).
 
 1. Prend sur GitHub la dernière base de cmangos/classic-db (version « sqlite »,
-   38 Mo, empreinte contrôlée), la dernière version de forever-db, et les
-   chances de Wowhead que publie Questie (pour vérifier, jamais copiées).
+   38 Mo, empreinte contrôlée), la dernière version de forever-db, les tables
+   d'AllTheThings pour Forever (prix en monnaies, réputations demandées), et
+   les chances de Wowhead que publie Questie (pour vérifier, jamais copiées).
    Ces fichiers restent dans reprise/sources, hors du dépôt.
 2. Refait les fichiers dans une copie du dossier Data (les outils build_*.py).
 3. Compare avec les fichiers actuels : le détail est dans
@@ -42,6 +43,8 @@ CLASSIC = "https://api.github.com/repos/cmangos/classic-db/"
 FOREVER = "https://github.com/foreverfraddons/forever-db.git"
 QUESTIE = "https://github.com/Questie/QuestieDB"
 WOWHEAD = "support/Forever/DropTables/classicItemDrops.lua"
+THINGS = "ATTWoWAddon/AllTheThings"
+TABLES = "db/Camelot/Categories"  # Camelot: Forever's name in the game's files
 WORLD = os.path.join(WORK, "classicdb-sqlite", "classic-world.sqlite")
 NOW, NEXT = (os.path.join(WORK, "classicdb%s.sqlite" % s) for s in ("", ".nouveau"))
 TRY = os.path.join(WORK, "essai", "Data")
@@ -51,7 +54,7 @@ RESULT = os.path.join(WORK, "resultat.json")
 # what players record: from one version to the next some of it goes too (three
 # days: up to 2.5 % of a table, 1.5 % of the chances; a week: 6 % and 4 %).
 LOSS, LOSS_FOREVER, JUMP = 0.02, 0.08, 0.04
-FROM_FOREVER = {"Forever", "Nodes", "Crafts"}
+FROM_FOREVER = {"Forever", "Nodes", "Crafts", "Prices"}
 POINTS = {"npcSpawns", "objectSpawns", "npcPatrols"}
 # drawn anew; chances put right; names nobody else gives: fewer is no loss
 FREE = {"patrols", "fixed", "put partNames"}
@@ -126,6 +129,23 @@ def fetch_forever(version):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with get("https://raw.githubusercontent.com/Questie/QuestieDB/%s/%s" % (commit, WOWHEAD)) as r, open(path, "wb") as f:
         shutil.copyfileobj(r, f)
+    return folder
+
+
+def fetch_things():
+    """AllTheThings' tables for Forever, as they are today: a folder of .lua files."""
+    commit = git("ls-remote", "https://github.com/" + THINGS, "HEAD").split()[0]
+    folder = os.path.join(WORK, "AllTheThings")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    listed = json.load(get("https://api.github.com/repos/%s/contents/%s?ref=%s" % (THINGS, TABLES, commit)))
+
+    def take(name):
+        with get("https://raw.githubusercontent.com/%s/%s/%s/%s" % (THINGS, commit, TABLES, name)) as r, \
+                open(os.path.join(folder, name), "wb") as f:
+            shutil.copyfileobj(r, f)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(take, [x["name"] for x in listed if re.fullmatch(r"\w+\.lua", x["name"])]))
     return folder
 
 
@@ -293,6 +313,7 @@ def main():
     addons = a.addons or fetch_forever(version)
     forever = os.path.join(addons, "ForeverDB")
     fetch(new)
+    things = fetch_things()
 
     print("Fabrication dans une copie :")
     shutil.rmtree(os.path.dirname(TRY), ignore_errors=True)
@@ -316,6 +337,7 @@ def main():
             ("build_respawns", NEXT),
             ("build_friends", NEXT),
             ("build_locks", NEXT),
+            ("build_prices", "--db", NEXT, "--forever", forever, "--att", things, "--data", TRY),
         ))
     old, made = tables(DATA), tables(TRY)
     lines, lost = compare(old, made)

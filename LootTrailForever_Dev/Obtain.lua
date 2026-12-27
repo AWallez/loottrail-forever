@@ -267,6 +267,145 @@ function ns.PriceText(copper)
 end
 
 -- ---------------------------------------------------------------------------
+-- What a vendor asks besides money (Data/Prices.lua)
+-- ---------------------------------------------------------------------------
+
+-- What `name` says of an item at that vendor: one text for all of them, or
+-- "<vendor>=text|<vendor>=text".
+local function termsAt(name, item, vendor)
+    local s = ns.data[name] and ns.data[name][item]
+    if not s or not s:find("=", 1, true) then return s end
+    return ("|" .. s .. "|"):match("|" .. vendor .. "=([^|]*)|")
+end
+
+-- { { kind = "currency" | "item" | "money", id, count } or { kind = "rep",
+-- id (the faction), standing (5 friendly to 8 exalted) } }: the standing
+-- first, it comes first.
+local COST = { c = "currency", i = "item", g = "money" }
+function ns.VendorTerms(item, vendor)
+    local out = {}
+    for _, part in ipairs(split(termsAt("itemNeeds", item, vendor), "+")) do
+        local id, standing, spared = part:match("^(%d+)%*(%d)!?(%d*)$")
+        -- a race's own mounts ask nothing of it
+        if id and not (spared ~= "" and select(3, UnitRace("player")) == tonumber(spared)) then
+            out[#out + 1] = { kind = "rep", id = tonumber(id), standing = tonumber(standing) }
+        end
+    end
+    for _, part in ipairs(split(termsAt("itemCosts", item, vendor), "+")) do
+        local kind, id, count = part:match("^(%a)(%d+)%*?(%d*)$")
+        if kind == "g" then
+            out[#out + 1] = { kind = "money", count = tonumber(id) }
+        elseif COST[kind] then
+            out[#out + 1] = { kind = COST[kind], id = tonumber(id), count = tonumber(count) or 1 }
+        end
+    end
+    return out
+end
+
+-- Whether a vendor serves the character's side.
+function ns.VendorServes(npc)
+    local side = ns.data.vendorSides and ns.data.vendorSides[npc]
+    return not side or side == (ns.IsHorde() and "H" or "A")
+end
+
+-- The vendor whose terms speak for an item: the first of the character's own
+-- side, else the first.
+function ns.VendorOf(item)
+    local list = ns.ItemVendors(item)
+    for _, v in ipairs(list) do
+        if ns.VendorServes(v.npc) then return v.npc end
+    end
+    return list[1] and list[1].npc
+end
+
+-- "Exalted", in the game's own words and the character's gender.
+local function standingName(n)
+    local key = "FACTION_STANDING_LABEL" .. n
+    return UnitSex and UnitSex("player") == 3 and _G[key .. "_FEMALE"] or _G[key] or L.STANDINGS[n] or "?"
+end
+
+local function big(n) return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n) end
+
+local function currency(id)
+    local info = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(id)
+    if type(info) == "table" and info.name and info.name ~= "" then return info end
+    return { name = L.CURRENCY:format(id) }
+end
+
+local getCount = (C_Item and C_Item.GetItemCount) or GetItemCount
+local getIcon = C_Item and C_Item.GetItemIconByID
+local getQuality = C_Item and C_Item.GetItemQualityByID
+
+-- A term in words: its text, how far the character is ("12 / 75", "Friendly
+-- 2,340 / 6,000", nil when the game does not say), whether he has it, its
+-- icon, and what is left to earn of a standing.
+function ns.TermInfo(t)
+    if t.kind == "money" then
+        return ns.MoneyText(t.count), nil, (GetMoney and GetMoney() or 0) >= t.count, 133784 -- a coin
+    elseif t.kind == "rep" then
+        local name = ns.FactionName(t.id) or ns.data.factionNames and ns.data.factionNames[t.id] or "?"
+        local text = L.NEED_STANDING:format(standingName(t.standing), name)
+        local r = C_Reputation and C_Reputation.GetFactionDataByID and C_Reputation.GetFactionDataByID(t.id)
+        local now = type(r) == "table" and r.reaction
+        if not now or ns.issecret(now) then return text, nil, nil, 236681 end
+        if now >= t.standing then return text, standingName(now), true, 236681 end
+        local points, low, high = r.currentStanding or 0, r.currentReactionThreshold or 0, r.nextReactionThreshold or 0
+        local progress = standingName(now)
+        if high > low then progress = progress .. " " .. L.HAVE_OF:format(big(points - low), big(high - low)) end
+        local goal = ns.STANDING_POINTS[t.standing]
+        return text, progress, false, 236681, goal and L.NEED_LEFT:format(big(math.max(goal - points, 0)), standingName(t.standing))
+    end
+    local name, have, icon
+    if t.kind == "currency" then
+        local info = currency(t.id)
+        name, have, icon = info.name, info.quantity, info.iconFileID
+    else
+        name = ns.QualityHex(getQuality and getQuality(t.id) or 1) .. ns.ItemText(t.id) .. "|r"
+        have, icon = getCount and getCount(t.id, true), getIcon and getIcon(t.id)
+    end
+    if ns.issecret(have) then have = nil end
+    return L.CRAFT_PART:format(t.count, name), have and L.HAVE_OF:format(big(have), big(t.count)), have and have >= t.count, icon
+end
+ns.STANDING_POINTS = { [5] = 3000, [6] = 9000, [7] = 21000, [8] = 42000 }
+
+-- Green when the character has it, red when he has not, plain when nobody knows.
+function ns.TermColor(ok, text)
+    return (ok and "|cff40ff40" or ok == false and "|cffff6060" or "|cffffffff") .. text .. "|r"
+end
+
+-- What an item costs at a vendor, short: "75 (icon)" for a currency, else its
+-- price in money. `standing`: with what is asked of a faction.
+function ns.CostText(item, vendor, standing)
+    local parts, needs = {}, {}
+    for _, t in ipairs(vendor and ns.VendorTerms(item, vendor) or {}) do
+        local text, _, ok, icon = ns.TermInfo(t)
+        if t.kind == "rep" then
+            needs[#needs + 1] = ns.TermColor(ok, text)
+        elseif t.kind == "money" then
+            parts[#parts + 1] = text
+        else
+            parts[#parts + 1] = big(t.count) .. (icon and " |T" .. icon .. ":0|t" or " " .. text)
+        end
+    end
+    local text = #parts > 0 and table.concat(parts, "  ") or ns.PriceText((ns.ItemPrice(item)))
+    if standing and #needs > 0 then text = text .. ", " .. table.concat(needs, ", ") end
+    return text, #parts > 0
+end
+
+-- Those terms in a tooltip, a line each: the text, and where the character is.
+function ns.TipTerms(tooltip, item, vendor)
+    for _, t in ipairs(ns.VendorTerms(item, vendor)) do
+        local text, progress, ok, icon = ns.TermInfo(t)
+        text = (icon and "|T" .. icon .. ":14|t " or "") .. text
+        if progress then
+            tooltip:AddDoubleLine(text, ns.TermColor(ok, progress), 1, 1, 1, 1, 1, 1)
+        else
+            tooltip:AddLine(text, 1, 1, 1)
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
 -- Quests
 -- ---------------------------------------------------------------------------
 

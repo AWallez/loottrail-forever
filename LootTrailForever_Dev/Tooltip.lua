@@ -462,7 +462,7 @@ local function renderSources(tooltip, id)
     end
     -- vendors (how many, at what price) and quests (the first three)
     if #vendors > 0 then
-        tooltip:AddLine("  " .. ns.CountText("TIP_VENDORS", #vendors, ns.PriceText((ns.ItemPrice(id)))), 0.75, 0.75, 0.75)
+        tooltip:AddLine("  " .. ns.CountText("TIP_VENDORS", #vendors, ns.CostText(id, ns.VendorOf(id), true)), 0.75, 0.75, 0.75)
     end
     for i = 1, math.min(3, #quests) do
         local q = quests[i]

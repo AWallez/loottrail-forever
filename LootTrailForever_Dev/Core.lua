@@ -44,6 +44,7 @@ local DEFAULTS = {
     tipLegend = true,
     tipHint = true,
     npcNames = {},         -- creature names in the player's language, by id
+    looks = {},            -- the look (display) of those no database has one for, from the game, by id
     wishPins = true,       -- the spawns of who gives a followed item on the map and minimap
     mapButton = true,      -- the addon's button on the world map (MapWindow.lua); db.mapKinds, db.mapWindow: what the maps show
     mapHide = false,       -- every point and way of ours off the maps, the boxes as they are (Layers.lua, Y.Hide)
@@ -427,15 +428,77 @@ end
 -- chessboard. The same creature's other look, that it has, stands in.
 local LOOKS = { [12190] = 10811, [16162] = 4629, [16170] = 4629 }
 
+-- No database has a look for Forever's own creatures; the game has: it says
+-- it of a creature put on a model, one never shown. For a creature it has
+-- not met it may have to ask its server first: asked again a few times,
+-- then the window is drawn anew.
+local LOOK_TRIES, LOOK_WAIT, LOOKS_AT_ONCE = 10, 0.4, 5
+local lookModel
+local lookQueue, lookTries = {}, {} -- npcs in turn; npc -> times asked in vain
+local function askLook(npcId)
+    if not lookModel then
+        lookModel = CreateFrame("DressUpModel", nil, UIParent)
+        lookModel:SetSize(1, 1)
+        lookModel:SetPoint("TOPRIGHT", UIParent, "BOTTOMRIGHT")
+        lookModel:Hide()
+    end
+    lookModel:SetDisplayInfo(0) -- or it would answer with the one before
+    lookModel:SetUnit("none")
+    lookModel:SetCreature(npcId)
+    return lookModel:GetDisplayInfo()
+end
+
+local function gameLook(npcId)
+    local kept = ns.db and ns.db.looks
+    if not kept then return nil end
+    if kept[npcId] then return kept[npcId] end
+    local ok, display = pcall(askLook, npcId)
+    if ok and not issecret(display) and type(display) == "number" and display > 0 then
+        kept[npcId] = display
+        return display
+    end
+end
+
+local function askLooks()
+    local found, left = false, {}
+    for i, npc in ipairs(lookQueue) do
+        if i > LOOKS_AT_ONCE then
+            left[#left + 1] = npc
+        elseif gameLook(npc) then
+            found = true
+        else
+            lookTries[npc] = lookTries[npc] + 1
+            if lookTries[npc] < LOOK_TRIES then left[#left + 1] = npc end
+        end
+    end
+    lookQueue = left
+    if #left > 0 then C_Timer.After(LOOK_WAIT, askLooks) end
+    if found and ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- A creature's look: this addon's, another database's, or the game's; nil
+-- while nobody says.
+function ns.NpcLook(npcId)
+    local info = ns.NpcInfo(npcId)
+    local display = info and info.display
+    if display and display > 0 then return LOOKS[display] or display end
+    if lookTries[npcId] then return ns.db.looks[npcId] end -- already asked: its turn comes
+    display = gameLook(npcId)
+    if not display and ns.db then
+        lookTries[npcId] = 1
+        lookQueue[#lookQueue + 1] = npcId
+        if #lookQueue == 1 then C_Timer.After(LOOK_WAIT, askLooks) end
+    end
+    return display
+end
+
 -- Draw a creature's portrait on `texture` from its display ID (no unit
 -- needed). Returns true when the client drew something.
 function ns.SetNpcPortrait(texture, npcId)
-    local info = ns.NpcInfo(npcId)
-    if not info or not info.display or info.display <= 0
-        or type(SetPortraitTextureFromCreatureDisplayID) ~= "function" then
-        return false
-    end
-    local ok = pcall(SetPortraitTextureFromCreatureDisplayID, texture, LOOKS[info.display] or info.display)
+    if type(SetPortraitTextureFromCreatureDisplayID) ~= "function" then return false end
+    local display = ns.NpcLook(npcId)
+    if not display then return false end
+    local ok = pcall(SetPortraitTextureFromCreatureDisplayID, texture, display)
     if not ok then return false end
     local t = texture:GetTexture()
     return t ~= nil and t ~= 0 and t ~= ""

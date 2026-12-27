@@ -129,7 +129,7 @@ end
 -- 4. in the addon ------------------------------------------------------------------
 do
     local item
-    for id in pairs(new.itemVendors) do if id >= 244000 and not old.itemVendors[id] and ns.data.itemNames[id] then item = id break end end
+    for id in pairs(new.itemVendors) do if id >= 244000 and not old.itemVendors[id] and ns.data.itemNames[id] and not ns.data.itemPrices[id] then item = id break end end
     ok(ns.ItemPrice(item) == nil and ns.PriceText(nil) == L.PRICE_UNKNOWN and L.PRICE_UNKNOWN ~= L.FREE, "an unknown price is not 'free'")
     ok(ns.PriceText(100) ~= L.PRICE_UNKNOWN, "a known one still shows")
     ns.Search.WhenIndexed(function() end)

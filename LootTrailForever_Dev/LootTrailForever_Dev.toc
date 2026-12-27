@@ -29,6 +29,7 @@ Data\Sources.lua
 Data\Respawns.lua
 Data\Maps.lua
 Data\Forever.lua
+Data\Prices.lua
 Data\Nodes.lua
 Data\Crafts.lua
 Data\Dungeons.lua
