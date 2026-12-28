@@ -14,6 +14,7 @@ r"""Publishes a version: what the GitHub workflows call (.github/workflows).
 
 New features wait with their changelog in NOUVEAUTES.md, at the root: written
 like a part of CHANGELOG.md, from its "## 2.1.0" on. It goes once published.
+With the number of the last version, it takes that one's place.
 Code that would go out without it stops everything (next).
 
 A version is a tag, v2.0.1. --dry asks CurseForge for the game's versions and
@@ -74,7 +75,7 @@ def following():
     a, b, c = v = last()
     new = news()
     if new:
-        if new[0] <= v:
+        if new[0] < v:
             sys.exit("NOUVEAUTES.md says %d.%d.%d, but %d.%d.%d is already out" % (*new[0], *v))
         return "%d.%d.%d" % new[0]
     changed = [f for f in git("diff", "--name-only", "v%d.%d.%d" % v, "HEAD", "--", ":/LootTrailForever_Dev", ":/LootFinderForever_Dev").split("\n")
@@ -197,6 +198,8 @@ def main(what, *args):
         with open(LOG, encoding="utf-8", newline="") as f:
             log = f.read()
         head, last_one = log.split("\n## ", 1)
+        if last_one.startswith(args[0] + "\n"):  # published again: its first text goes
+            last_one = last_one.split("\n## ", 1)[1]
         with open(LOG, "w", encoding="utf-8", newline="") as f:
             f.write(head + "\n" + text + "\n## " + last_one)
         if os.path.exists(NEWS):

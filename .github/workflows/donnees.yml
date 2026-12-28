@@ -133,9 +133,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.build.outputs.version }}
         run: |
-          git tag -a "v$VERSION" -m "v$VERSION"
-          git push -q origin HEAD:main "v$VERSION"
-          gh release create "v$VERSION" "LootTrailForever_Dev/dist/LootTrailForever-$VERSION.zip" --title "LootTrail Forever $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          zip="LootTrailForever_Dev/dist/LootTrailForever-$VERSION.zip"
+          git tag -f -a "v$VERSION" -m "v$VERSION" # (it may be there: the last version, published again)
+          git push -q origin HEAD:main "+refs/tags/v$VERSION"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" "$zip" --clobber
+            gh release edit "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "v$VERSION" "$zip" --title "LootTrail Forever $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
 
       - name: Prévenir
         if: failure()
