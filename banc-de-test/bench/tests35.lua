@@ -226,7 +226,7 @@ do
     REP[730].reaction = 5
 end
 
--- 4. an item's page: the vendors of one's side first, each over what it asks
+-- 4. an item's page: the vendors of one's side first, each with what it asks, in its own row
 local PV
 do
     local RING = 19325 -- Don Julio's Band: Stormpike's vendors and Frostwolf's
@@ -235,16 +235,18 @@ do
     local list = LISTS.LootTrailForeverLootScrollBar
     ok(list and #list.data > 0, "the page")
     local seen, bad, others, late = 0, 0, 0, false
-    for i, r in ipairs(list.data) do
+    for _, r in ipairs(list.data) do
         if r.kind == "vendor" then
             seen = seen + 1
-            local under = list.data[i + 1]
+            local t = r.terms and r.terms[1] or {}
             local wants = r.other and 729 or 730
-            if not under or under.kind ~= "term" or under.term.id ~= wants or under.term.standing ~= 8 then bad = bad + 1 end
+            if t.id ~= wants or t.standing ~= 8 or #r.terms ~= 1 then bad = bad + 1 end
             if r.other then others = others + 1 elseif others > 0 then late = true end
+        elseif r.kind ~= "header" then
+            bad = bad + 1 -- nothing on a row of its own
         end
     end
-    ok(seen >= 2 and bad == 0, "each over its faction: " .. seen .. " vendors, " .. bad .. " wrong")
+    ok(seen >= 2 and bad == 0, "each with its faction: " .. seen .. " vendors, " .. bad .. " wrong")
     ok(others > 0 and not late, "the other side's last")
     local title
     for _, r in ipairs(list.data) do if r.kind == "header" and has(r.text, "marchands") then title = plain(r.text) end end
@@ -253,11 +255,22 @@ do
         if r.kind == "vendor" and not r.other then PV = r break end
     end
     local t = enter({ item = PV })
-    ok(has(t, "Exalté auprès de Garde Foudrepique") and not has(t, "prix inconnu"), "the vendor's tooltip says it whole: " .. t)
-    t = enter({ item = { kind = "term", term = { kind = "rep", id = 730, standing = 8 } } })
-    ok(has(t, "Exalté auprès de Garde Foudrepique") and has(t, "Amical 2340 / 6000") and has(t, "encore"), "the standing's: " .. t)
-    t = enter({ item = { kind = "term", term = { kind = "currency", id = 3469, count = 75 } } })
-    ok(has(t, "80 / 75"), "the currency's: " .. t)
+    ok(has(t, "Exalté auprès de Garde Foudrepique") and not has(t, "prix inconnu") and has(t, "encore 36660 points"),
+        "the vendor's tooltip says it whole: " .. t)
+    -- drawn: the name, each thing asked with how far one is, the details
+    local row = CreateFrame("Button", nil, UIParent)
+    row:SetSize(500, 72)
+    row.icon, row.border = row:CreateTexture(), row:CreateTexture()
+    row.text, row.sub, row.right = row:CreateFontString(), row:CreateFontString(), row:CreateFontString()
+    ns.RowAsVendor(row, 5, "Pix", ns.TermLines({ { kind = "rep", id = 730, standing = 8 },
+        { kind = "currency", id = 3469, count = 75 } }), "Strangleronce")
+    ok(row.text:GetText() == "Pix" and row.sub:GetText() == "Strangleronce" and #row.asked == 2
+        and has(row.asked[1].text:GetText(), "Exalté auprès de Garde Foudrepique") and has(row.asked[1].right:GetText(), "2340 / 6000")
+        and has(row.asked[2].text:GetText(), "75 x Réal terni") and has(row.asked[2].right:GetText(), "80 / 75"), "drawn in one row")
+    ns.RowAsVendor(row, 5, "Pix", ns.TermLines({ { kind = "currency", id = 3469, count = 75 } }), "")
+    ok(row.asked[1].text:IsShown() and not row.asked[2].text:IsShown(), "one thing asked: the other line goes")
+    ns.RowAsEntry2(row, 5, "Bob", "Gadgetzan", "100 %")
+    ok(not row.asked[1].text:IsShown() and not row.asked[1].right:IsShown(), "the row used again for another")
 end
 
 -- 5. a vendor's page and an item's tooltip: the price in its currency

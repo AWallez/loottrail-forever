@@ -791,21 +791,18 @@ local function withSteps(rows, nearest)
     return out, #rows
 end
 
--- The vendors, those of the character's own side first, each over what it
--- asks: a standing, currencies, items to hand over.
-local function withTerms(rows, cmp)
+-- The vendors, those of the character's own side first, each with what it asks
+-- besides money: a standing, currencies, items to hand over.
+local function vendorRows(rows, cmp)
     table.sort(rows, function(a, b)
         if a.other ~= b.other then return b.other end
         return cmp(a, b)
     end)
-    local out = {}
     for _, r in ipairs(rows) do
-        out[#out + 1] = r
-        for _, t in ipairs(ns.VendorTerms(r.item, r.src.id)) do
-            out[#out + 1] = { kind = "term", term = t, id = t.kind == "item" and t.id or nil, other = r.other }
-        end
+        local terms = ns.VendorTerms(r.item, r.src.id)
+        r.terms = #terms > 0 and terms or nil
     end
-    return out, #rows
+    return rows
 end
 
 local function sourceRows(data, s)
@@ -920,7 +917,7 @@ local function sourceRows(data, s)
             if sec.rows == quests then
                 section(sec.key, sec.title, withSteps(quests))
             elseif sec.rows == vendors then
-                section(sec.key, sec.title, withTerms(vendors, cmp))
+                section(sec.key, sec.title, vendorRows(vendors, cmp))
             else
                 section(sec.key, sec.title, sec.rows)
             end
@@ -934,7 +931,7 @@ local function sourceRows(data, s)
             end
         end
         if show == "vendor" then
-            section("src:vendor", "SRC_VENDOR", withTerms(vendors, cmp))
+            section("src:vendor", "SRC_VENDOR", vendorRows(vendors, cmp))
         end
         if show == "quest" then
             table.sort(quests, cmp)
@@ -1696,7 +1693,7 @@ local function vendorInfo(d, tip)
     if d.other then info[#info + 1] = "|cffff6060" .. L.OTHER_SIDE .. "|r" end
     local price, paid = ns.CostText(d.item, src.id)
     if paid then
-        -- currencies, items: on the rows under it
+        -- currencies, items: on lines of their own
     elseif d.count and d.count > 1 then
         info[#info + 1] = L.PRICE_LOT:format(price, d.count)
     else
@@ -1908,14 +1905,15 @@ local function setRow(row, d)
             table.concat(sourceInfo(d), " · "),
             ns.FormatChance(d.p, false, entry and entry.thin) .. ns.RateMark(entry), q, d.indent)
     elseif d.kind == "vendor" then
-        -- always there, so 100 % like any sure source
-        ns.RowAsEntry2(row, ns.SubjectIcon(d.src), ns.Wish.NpcStar(d.src) .. ns.SubjectLabel(d.src),
-            table.concat(vendorInfo(d), " · "), ns.FormatPct(1))
-    elseif d.kind == "term" then
-        -- "Exalted with Stormpike Guard   Friendly 2,340 / 6,000", "75 x Tarnished Undermine Real   12 / 75"
-        local text, progress, ok, icon = ns.TermInfo(d.term)
-        ns.RowAsEntry2(row, icon or QUESTION_MARK, text, nil, progress and ns.TermColor(ok, progress) or "",
-            d.id and ((GetItemQualityByID and GetItemQualityByID(d.id)) or 1) or nil, 22)
+        local name = ns.Wish.NpcStar(d.src) .. ns.SubjectLabel(d.src)
+        local info = table.concat(vendorInfo(d), " · ")
+        if d.terms then
+            -- "Exalted with Stormpike Guard   Friendly 2,340 / 6,000", "75 x Tarnished Undermine Real   12 / 75"
+            ns.RowAsVendor(row, ns.SubjectIcon(d.src), name, ns.TermLines(d.terms), info)
+        else
+            -- always there, so 100 % like any sure source
+            ns.RowAsEntry2(row, ns.SubjectIcon(d.src), name, info, ns.FormatPct(1))
+        end
     elseif d.kind == "craft" then
         -- the profession and its level over how it is learnt; its items under it
         ns.RowAsEntry2(row, ns.CraftIcon(d.craft), "|cffffd100" .. ns.CraftText(d.craft) .. "|r",
@@ -2003,7 +2001,7 @@ local TALL_ROWS = { source = true, vendor = true, quest = true, given = true, me
     craft = true, step = true }
 
 -- The rows that are an item: a click opens its page.
-local ITEM_ROWS = { sold = true, use = true, part = true, reward = true, recipe = true, way = true, term = true }
+local ITEM_ROWS = { sold = true, use = true, part = true, reward = true, recipe = true, way = true }
 local function rowItem(e)
     return (not e.kind or ITEM_ROWS[e.kind]) and e.id and { kind = "item", id = e.id } or nil
 end
@@ -2036,9 +2034,6 @@ local function rowDetails(e)
         if not paid then table.insert(info, 1, price) end
         tipLine(table.concat(info, " · "))
         ns.TipTerms(GameTooltip, e.id, e.vendor)
-    elseif e.kind == "term" then
-        local _, progress, ok = ns.TermInfo(e.term)
-        if progress then GameTooltip:AddLine(ns.TermColor(ok, progress)) end
     elseif e.kind == "use" then
         tipLine(L.USE_WITH:format(ns.ItemText(e.tool)))
     elseif e.kind == "way" then
@@ -2177,19 +2172,6 @@ function ns.ItemRowEnter(row)
         GameTooltip:AddLine(ns.SubjectName(e.src), 1, 1, 1)
         GameTooltip:AddLine(L.FISHING_TIP, 0.8, 0.8, 0.8)
         rowDetails(e)
-        GameTooltip:Show()
-        return
-    end
-    if e.kind == "term" and not e.id then
-        -- a currency: the game's own words on it; a standing: how far the character is
-        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-        local text, progress, ok, _, left = ns.TermInfo(e.term)
-        if not (e.term.kind == "currency" and GameTooltip.SetCurrencyByID
-            and pcall(GameTooltip.SetCurrencyByID, GameTooltip, e.term.id)) then
-            GameTooltip:AddLine(text, 1, 0.82, 0, true)
-        end
-        if progress then GameTooltip:AddLine(ns.TermColor(ok, progress)) end
-        tipLine(left)
         GameTooltip:Show()
         return
     end
@@ -2761,8 +2743,8 @@ function ns.BuildLootPane(pane)
         rowHeight = 18,
         rightWidth = 110, -- room for a price in gold, silver and copper
         -- sources, vendors, quests and a place's members: a name over its details
-        -- a place to farm: a line more
-        units = function(d) return d.kind == "camp" and 3 or TALL_ROWS[d.kind] and 2 or 1 end,
+        -- a place to farm: a line more; a vendor: one for each thing it asks
+        units = function(d) return d.kind == "camp" and 3 or TALL_ROWS[d.kind] and 2 + (d.terms and #d.terms or 0) or 1 end,
         striped = function(d) return d.kind ~= "header" and d.kind ~= "sub" and d.kind ~= "note" end,
         setRow = setRow,
         onEnter = ns.ItemRowEnter,

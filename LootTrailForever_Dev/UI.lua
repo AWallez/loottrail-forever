@@ -555,6 +555,7 @@ local function oneLine(row)
     if row.iconBase then row.icon:SetSize(row.iconBase, row.iconBase) end
     for _, fs in ipairs(row.cols or {}) do fs:Hide() end -- ns.RowColumns
     if row.camp then row.camp:Hide() end -- ns.RowAsCamp (CampsPage.lua)
+    for _, l in ipairs(row.asked or {}) do l.text:Hide() l.right:Hide() end -- ns.RowAsVendor
     ns.RowShots(row, nil)
 end
 
@@ -751,6 +752,47 @@ function ns.RowAsEntry2(row, icon, text, sub, right, quality, indent)
         row.text:SetPoint("LEFT", row.icon, "RIGHT", 6 + pad, 0)
         row.text:SetPoint("RIGHT", row.right, "LEFT", -6, 0)
     end
+end
+
+-- A vendor who asks more than money (an item of 2 units + one for each
+-- thing asked): the name, then what is asked, each with how far the character
+-- is on its right, then the details. All in one row, it is his.
+-- lines: { { text, right }, ... }
+local VENDOR_ICON, VENDOR_STEP = 30, 17
+function ns.RowAsVendor(row, icon, text, lines, sub)
+    ns.RowAsEntry(row, icon, text, "")
+    placeIcon(row, 2, VENDOR_ICON)
+    local x = 2 + VENDOR_ICON + 6
+    local y = ((row:GetHeight() or 54) - (#lines + 2) * VENDOR_STEP) / 2 + 2
+    local function put(fs, right)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", row, "TOPLEFT", x, -y)
+        fs:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4 - right, -y)
+        fs:Show()
+        y = y + VENDOR_STEP
+    end
+    put(row.text, 0)
+    row.asked = row.asked or {}
+    for i, line in ipairs(lines) do
+        local l = row.asked[i]
+        if not l then
+            l = { text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"),
+                right = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") }
+            l.text:SetJustifyH("LEFT")
+            l.text:SetWordWrap(false)
+            l.right:SetJustifyH("RIGHT")
+            row.asked[i] = l
+        end
+        l.right:SetText(line.right or "")
+        l.right:ClearAllPoints()
+        l.right:SetPoint("TOPRIGHT", row, "TOPRIGHT", -4, -y)
+        l.right:Show()
+        l.text:SetText(line.text)
+        put(l.text, line.right and math.ceil(l.right:GetStringWidth() or 0) + 8 or 0)
+    end
+    row.sub:SetTextColor(0.63, 0.63, 0.63)
+    row.sub:SetText(sub)
+    put(row.sub, 0)
 end
 
 -- The cards of a page: how many side by side, how wide. Two, or one when

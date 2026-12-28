@@ -392,16 +392,27 @@ function ns.CostText(item, vendor, standing)
     return text, #parts > 0
 end
 
--- Those terms in a tooltip, a line each: the text, and where the character is.
+-- Terms, a line each: { { text (its icon first), right (where the character
+-- is), left (what is left to earn) }, ... }
+function ns.TermLines(terms)
+    local out = {}
+    for i, t in ipairs(terms) do
+        local text, progress, ok, icon, left = ns.TermInfo(t)
+        out[i] = { text = (icon and "|T" .. icon .. ":14|t " or "") .. text,
+            right = progress and ns.TermColor(ok, progress), left = left }
+    end
+    return out
+end
+
+-- The same in a tooltip.
 function ns.TipTerms(tooltip, item, vendor)
-    for _, t in ipairs(ns.VendorTerms(item, vendor)) do
-        local text, progress, ok, icon = ns.TermInfo(t)
-        text = (icon and "|T" .. icon .. ":14|t " or "") .. text
-        if progress then
-            tooltip:AddDoubleLine(text, ns.TermColor(ok, progress), 1, 1, 1, 1, 1, 1)
+    for _, l in ipairs(ns.TermLines(ns.VendorTerms(item, vendor))) do
+        if l.right then
+            tooltip:AddDoubleLine(l.text, l.right, 1, 1, 1, 1, 1, 1)
         else
-            tooltip:AddLine(text, 1, 1, 1)
+            tooltip:AddLine(l.text, 1, 1, 1)
         end
+        if l.left then tooltip:AddLine(l.left, 0.63, 0.63, 0.63) end
     end
 end
 
