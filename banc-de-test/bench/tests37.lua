@@ -108,6 +108,26 @@ IsInInstance = function() return INSIDE ~= nil, INSIDE and "party" or "none" end
 GetInstanceInfo = function() return "", INSIDE and "party" or "none", 0, "", 0, 0, false, INSIDE or 0 end
 local CTRL = false
 IsControlKeyDown = function() return CTRL end
+-- the tooltips the addon makes: what is written on them, filled as the game does
+POST = {}
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) POST[kind] = fn end }
+Enum.TooltipDataType = Enum.TooltipDataType or { Item = 0, Unit = 2, Object = 9 }
+do
+    local create = CreateFrame
+    function CreateFrame(kind, ...)
+        local f = create(kind, ...)
+        if kind ~= "GameTooltip" then return f end
+        f.shown, f.said = false, {}
+        function f:SetOwner(o) self.owner, self.said = o, {} end
+        function f:AddLine(t) self.said[#self.said + 1] = t end
+        function f:SetItemByID(id)
+            self.said = { "objet " .. id }
+            local fn = POST[Enum.TooltipDataType.Item]
+            if fn then fn(self, { id = id }) end
+        end
+        return f
+    end
+end
 local ns = LoadAddon(NAME)
 FireEvent("ADDON_LOADED", NAME)
 NAMES = ns.data.itemNames
@@ -125,6 +145,7 @@ do
             return function() return HIDE(100) end
         end
         if k == "SetVertexColor" then return function(self, _, _, _, a) self.alpha_ = a end end
+        if k == "SetAlpha" then return function(self, a) self.clear_ = a end end
         return index(t, k)
     end
 end
@@ -178,8 +199,96 @@ do
     for i, l in ipairs(his) do
         if rows[i] and rows[i].item and plainOf(rows[i].band.alpha_) ~= (l.band and ns.BAND_ALPHA or 0) then good = false end
     end
-    ok(good, "a stripe under a line, not under a title")
+    ok(good, "a stripe under a line on two, not under a title")
+    -- the same as on his real page
+    ns.OpenWindow({ kind = "npc", id = EDWIN }) RunTimers(60)
+    local real, same, seenRows = ns.LootPane.list, true, 0
+    real.frame.scripts.OnSizeChanged(real.frame)
+    for i, l in ipairs(his) do
+        local row = real.rows[i]
+        if row and row.item then
+            seenRows = seenRows + 1
+            if (row.band.shown == true) ~= (l.band == true) then same = false end
+        end
+    end
+    ok(seenRows > 3 and same, "striped as his real page: " .. seenRows)
+    hide("mouseover", EDWIN)
+    ns.OpenFromContext(false) RunTimers(60)
     if rows[n + 1] and rows[n + 1].item then ok(plainOf(rows[n + 1].band.alpha_) == 0, "none past the last") end
+end
+
+-- the mouse over a line: the tooltip of its item, the only one to be seen
+local function visible()
+    local out = {}
+    for _, tip in ipairs(H.tips) do
+        if tip.shown and plainOf(tip.holder.clear_) > 0 then out[#out + 1] = tip end
+    end
+    return out
+end
+local function said(tip)
+    local out = {}
+    for i, l in ipairs(tip.said) do out[i] = seen(plainOf(l)) end
+    return table.concat(out, "\n")
+end
+local function shownTips()
+    local n = 0
+    for _, tip in ipairs(H.tips) do if tip.shown then n = n + 1 end end
+    return n
+end
+local function over(row) row.scripts.OnEnter(row) RunTimers(10) end
+local function every(id, what)
+    local his, items, good, first = M.LinesOf(id, 80), 0, true, nil
+    for _, row in ipairs(H.list.rows) do
+        if row.shown and row.item then
+            local line = his[row.item.i]
+            over(row)
+            local v = visible()
+            if line and type(line.tip) == "number" then
+                items = items + 1
+                local text = v[1] and said(v[1]) or ""
+                if #v ~= 1 or not has(text, "objet " .. line.tip) or not has(text, seen(M.TipText(line))) or v[1].owner ~= row then
+                    good, first = false, first or (line.left .. " : " .. #v .. " " .. text)
+                end
+                if plainOf(row.hl.alpha_) <= 0 then good, first = false, first or "no light" end
+            elseif #v ~= 0 or plainOf(row.hl.alpha_) ~= 0 then
+                good, first = false, first or ("line " .. row.item.i .. " says something")
+            end
+            row.scripts.OnLeave(row)
+        end
+    end
+    ok(items > 2 and good, what .. ": " .. items .. " " .. tostring(first))
+    ok(shownTips() == 0, what .. ": gone with the mouse")
+end
+every(EDWIN, "each line of his has its own item's tooltip")
+do
+    local row
+    for _, r in ipairs(H.list.rows) do
+        local l = r.item and M.LinesOf(EDWIN, 80)[r.item.i]
+        if not row and l and type(l.tip) == "number" then row = r end
+    end
+    over(row)
+    ok(has(said(visible()[1]), "%"), "with its chance: " .. said(visible()[1]))
+    ok(not has(said(visible()[1]), L.CLICK_ITEM_PAGE), "without a click it cannot take")
+    local tip, before = visible()[1], said(visible()[1])
+    tip:SetItemByID(tonumber(before:match("objet (%d+)")))
+    ok(said(tip) == before, "the game fills it again: nothing lost")
+    local from = M.LinesOf(EDWIN, 80)[row.item.i].tip
+    H.list:ScrollTo(3) RunTimers(10)
+    if H.list.offset > 0 then
+        local line = M.LinesOf(EDWIN, 80)[row.item.i]
+        local v = visible()
+        if line and type(line.tip) == "number" then
+            ok(#v == 1 and has(said(v[1]), "objet " .. line.tip), "scrolled under the mouse: the new line's (" .. from .. ")")
+        else
+            ok(#v == 0, "scrolled under the mouse: a title")
+        end
+    end
+    H.list:ScrollTo(0)
+    row.scripts.OnEnter(row)
+    row.scripts.OnLeave(row)
+    RunTimers(10)
+    ok(shownTips() == 0, "left before they are all filled: none comes after")
+    ok(M.Subject().kind == "place" and rawequal(ns.Loot.Subject().id, 36), "and the page under is untouched")
 end
 
 -- 2. the key again closes it; over another, it goes to him
@@ -190,6 +299,7 @@ ok(open() and H.Showing(), "and opens it again")
 hide("mouseover", SMITE)
 ns.OpenFromContext(true) RunTimers(60)
 ok(open() and has(lines(), best(SMITE)) and not has(lines(), best(EDWIN)), "another creature: his page, not closed")
+every(SMITE, "his items' tooltips too")
 
 -- 3. Back and Forward
 ns.GoBack() RunTimers(60)
@@ -198,7 +308,9 @@ ns.OpenWindow({ kind = "npc", id = 68 }) RunTimers(60)
 ok(not H.Showing() and M.Subject().id == 68, "a usual page takes its place")
 ns.GoBack() RunTimers(60)
 ok(H.Showing() and has(lines(), best(EDWIN)), "Back: his page again")
+over(H.list.rows[4])
 H.header.button.scripts.OnClick(H.header.button)
+ok(shownTips() == 0, "the page left: no tooltip stays")
 ok(not H.Showing() and M.Subject().kind == "place", "its button: the instance's page")
 ns.GoBack() RunTimers(60)
 ok(H.Showing(), "Back from there too")

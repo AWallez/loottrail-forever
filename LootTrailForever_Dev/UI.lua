@@ -301,6 +301,7 @@ end
 -- opts.onEnter / onLeave / onClick(row, mouseButton) get the row (row.item).
 -- opts.striped(item): every other of those rows is tinted, from the first one
 -- under each title, so that the eye keeps to the line up to its right end.
+-- "each": the light is on all of them, setRow says how clear.
 -- ---------------------------------------------------------------------------
 
 function ns.CreateScrollList(parent, opts)
@@ -518,8 +519,8 @@ function ns.CreateScrollList(parent, opts)
         if opts.striped then
             local n = 0
             for i, item in ipairs(data) do
-                n = opts.striped(item) and n + 1 or 0
-                tinted[i] = n % 2 == 1
+                n = opts.striped ~= "each" and opts.striped(item) and n + 1 or 0
+                tinted[i] = opts.striped == "each" or n % 2 == 1
             end
         end
         if not keepOffset then

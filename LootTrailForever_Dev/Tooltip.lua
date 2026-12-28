@@ -539,6 +539,7 @@ end
 -- Item tooltips: containers (clams, lockboxes...), and "where to get it" on
 -- any item while its key is held.
 local function OnItem(tooltip, data)
+    if tooltip.fillHidden then return tooltip.fillHidden() end -- one of HiddenPage.lua's
     local db = ns.db
     if not db or not db.enabled or quiet(db) then return end
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
@@ -676,6 +677,7 @@ local function sheet(more)
     function t:Show() end
     return t
 end
+ns.TipSheet = sheet
 
 local function hiddenText(npcId, db, more)
     local t = sheet(more)

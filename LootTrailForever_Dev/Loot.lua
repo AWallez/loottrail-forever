@@ -1921,12 +1921,13 @@ local function plainTexts(d)
 end
 
 -- What a creature's page would list, as { left, right, band } lines, without
--- going to it. most: how many at the most.
+-- going to it. most: how many at the most. tip: the item (or "quest" and its
+-- number) that answers the mouse; d, of, cols: what its tooltip needs.
 function M.LinesOf(npc, most)
     local kept = {}
     for k, v in pairs(view) do kept[k] = v end
     local s, p, q, o, f, h, c = subject, present, searchText, openHere, fresh, showHidden, cols
-    local lines = {}
+    local lines, n = {}, 0 -- n: lines since the title, one on two is tinted
     local ok, err = pcall(function()
         subject = { kind = "npc", id = npc }
         subject.list = ns.GetLoot(subject)
@@ -1936,7 +1937,10 @@ function M.LinesOf(npc, most)
             if #lines >= most then break end
             local left, right = plainTexts(d)
             if left then
-                lines[#lines + 1] = { left = left, right = right, band = d.kind ~= "header" and d.kind ~= "sub" or nil }
+                local item = (not d.kind or d.kind == "sold" or d.kind == "use") and d.id
+                n = d.kind ~= "header" and d.kind ~= "sub" and d.kind ~= "note" and n + 1 or 0
+                lines[#lines + 1] = { left = left, right = right, band = n % 2 == 1 or nil,
+                    d = d, of = subject, cols = cols, tip = item or d.kind == "given" and "quest" .. d.quest or nil }
             end
         end
     end)
@@ -2071,8 +2075,10 @@ local function rowItem(e)
 end
 
 -- A tooltip says what its row does, whole: a narrow window cuts the row.
+-- They are written on the game's tooltip, or on another in its place (M.TipOn, M.TipText).
+local tipTo, clicks = GameTooltip, true
 local function tipLine(text, r)
-    if text and text ~= "" then GameTooltip:AddLine(text, r or 0.8, r or 0.8, r or 0.8, true) end
+    if text and text ~= "" then tipTo:AddLine(text, r or 0.8, r or 0.8, r or 0.8, true) end
 end
 
 local function rowDetails(e)
@@ -2083,21 +2089,21 @@ local function rowDetails(e)
         chance = ns.FormatChance(e.p, false, entry and entry.thin) .. ns.RateMark(entry)
     elseif e.kind == "vendor" then
         tipLine(table.concat(vendorInfo(e, true), " · "))
-        ns.TipTerms(GameTooltip, e.item, e.src.id)
+        ns.TipTerms(tipTo, e.item, e.src.id)
         chance = ns.FormatPct(1)
     elseif e.kind == "member" then
         tipLine(table.concat(memberInfo(e, true), " · "))
         local shots = ns.IsPlace(subject) and memberShots(e) or {}
         for i = 1, math.min(SHOTS_TIP, #shots) do ns.Wish.TipItem(shots[i]) end
         if #shots > SHOTS_TIP then
-            GameTooltip:AddLine(ns.CountText("MORE_COUNT", #shots - SHOTS_TIP), 0.6, 0.6, 0.6)
+            tipTo:AddLine(ns.CountText("MORE_COUNT", #shots - SHOTS_TIP), 0.6, 0.6, 0.6)
         end
     elseif e.kind == "sold" then
         local info = soldInfo(e, true)
         local price, paid = ns.CostText(e.id, e.vendor)
         if not paid then table.insert(info, 1, price) end
         tipLine(table.concat(info, " · "))
-        ns.TipTerms(GameTooltip, e.id, e.vendor)
+        ns.TipTerms(tipTo, e.id, e.vendor)
     elseif e.kind == "use" then
         tipLine(L.USE_WITH:format(ns.ItemText(e.tool)))
     elseif e.kind == "way" then
@@ -2136,12 +2142,12 @@ local MAX_LEVEL = 60
 local function rewardTip(q)
     local v = ns.QuestRewards(q)
     if not v then return end
-    GameTooltip:AddLine(" ")
+    tipTo:AddLine(" ")
     for _, part in ipairs({ { v.pick, "REWARD_PICK" }, { v.sure, "REWARD_SURE" }, { v.maybe, "REWARD_MAYBE" } }) do
-        if #part[1] > 0 then GameTooltip:AddLine(L[part[2]], 1, 0.82, 0) end
+        if #part[1] > 0 then tipTo:AddLine(L[part[2]], 1, 0.82, 0) end
         for _, e in ipairs(part[1]) do
             local quality = GetItemQualityByID and GetItemQualityByID(e.id) or 1
-            GameTooltip:AddLine("|T" .. ((GetItemIconByID and GetItemIconByID(e.id)) or QUESTION_MARK) .. ":16|t "
+            tipTo:AddLine("|T" .. ((GetItemIconByID and GetItemIconByID(e.id)) or QUESTION_MARK) .. ":16|t "
                 .. ns.QualityHex(quality) .. ns.ItemText(e.id) .. "|r" .. (e.count > 1 and " x" .. e.count or ""), 1, 1, 1)
         end
     end
@@ -2154,13 +2160,13 @@ local function rewardTip(q)
         local name = ns.FactionName(r.faction)
         if name then more[#more + 1] = L.REWARD_REP:format(name, r.value) end
     end
-    if #v.all == 0 and #more > 0 then GameTooltip:AddLine(L.REWARD_SURE, 1, 0.82, 0) end
-    for _, text in ipairs(more) do GameTooltip:AddLine(text, 1, 1, 1) end
+    if #v.all == 0 and #more > 0 then tipTo:AddLine(L.REWARD_SURE, 1, 0.82, 0) end
+    for _, text in ipairs(more) do tipTo:AddLine(text, 1, 1, 1) end
 end
 
 local function questTip(row, e)
-    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(ns.QuestTitle(e.quest), 1, 0.82, 0)
+    tipTo:SetOwner(row, "ANCHOR_RIGHT")
+    tipTo:AddLine(ns.QuestTitle(e.quest), 1, 0.82, 0)
     if e.kind == "steps" then
         tipLine(stepsText(e))
     else
@@ -2170,7 +2176,7 @@ local function questTip(row, e)
         if e.level and e.level > 0 then level[1] = L.QUEST_LEVEL:format(e.level) end
         if info and info.min > 1 then level[#level + 1] = tooHigh(e.quest) or L.QUEST_MIN:format(info.min) end
         tipLine(table.concat(level, " · "))
-        if e.role then GameTooltip:AddLine(L["QUEST_ROLE_" .. e.role], 0.8, 0.8, 0.8) end
+        if e.role then tipTo:AddLine(L["QUEST_ROLE_" .. e.role], 0.8, 0.8, 0.8) end
         for _, g in ipairs(info and info.givers or {}) do
             local place = ns.PlaceText(g.kind, g.id, "all")
             tipLine(L.QUEST_GIVER:format(ns.SubjectName(g)) .. (place and (" · " .. place) or ""))
@@ -2190,23 +2196,70 @@ local function questTip(row, e)
     if e.kind ~= "step" then
         local steps = e.steps or ns.QuestSteps(e.quest)
         if #steps > 0 then
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine(L.STEPS_TIP, 1, 0.82, 0)
+            tipTo:AddLine(" ")
+            tipTo:AddLine(L.STEPS_TIP, 1, 0.82, 0)
             for i = 1, math.min(STEPS_TIP, #steps) do
                 local grey = steps[i].state == "done" and 0.6 or steps[i].state == "later" and 0.7 or 1
-                GameTooltip:AddLine((STEP_MARK[steps[i].state] or "|T" .. QUEST_ICON .. ":14|t ")
+                tipTo:AddLine((STEP_MARK[steps[i].state] or "|T" .. QUEST_ICON .. ":14|t ")
                     .. ns.QuestTitle(steps[i].quest), grey, grey, grey)
             end
             if #steps > STEPS_TIP then
-                GameTooltip:AddLine(ns.CountText("MORE_COUNT", #steps - STEPS_TIP), 0.6, 0.6, 0.6)
+                tipTo:AddLine(ns.CountText("MORE_COUNT", #steps - STEPS_TIP), 0.6, 0.6, 0.6)
             end
         end
     end
     if e.p then tipLine(L.TIP_CHANCE:format(ns.FormatChance(e.p)), 1) end
-    if e.giver then
-        GameTooltip:AddLine(e.back and L.CLICK_BACK or e.giver.kind == "item" and L.CLICK_STARTER or L.CLICK_GIVER, 0.6, 0.6, 0.6)
+    if e.giver and clicks then
+        tipTo:AddLine(e.back and L.CLICK_BACK or e.giver.kind == "item" and L.CLICK_STARTER or L.CLICK_GIVER, 0.6, 0.6, 0.6)
     end
-    GameTooltip:Show()
+    tipTo:Show()
+end
+
+-- Where the chance comes from, when it is not classic-db's own.
+local function rateTip(e)
+    local rated = rowEntry(e)
+    local origin = rated and ((rated.unsure and rated.origin == "x" and L.RATE_BETTER)
+        or (rated.unsure and (rated.quest and L.RATE_UNSURE or L.RATE_DOUBT))
+        or (rated.origin == "f" and (rated.p > 0 and L.RATE_FOREVER or L.RATE_FOREVER_NONE))
+        or (rated.origin == "v" and L.RATE_VERIFIED)
+        or (rated.origin == "x" and L.RATE_FIXED)) or nil
+    if origin then tipTo:AddLine(origin, 0.6, 0.6, 0.6, true) end
+    if rated and rated.src then
+        tipTo:AddLine((rated.noRate and L.SRC_NO_RATE or L.SRC_RATE):format(ns.Sources.Title(rated.src)),
+            0.6, 0.6, 0.6, true)
+    end
+    -- how many loots it rests on, when the database says so
+    if rated and rated.n and rated.p > 0 then
+        tipTo:AddLine((rated.thin and L.RATE_THIN or L.RATE_LOOTS):format(rated.n), 0.6, 0.6, 0.6, true)
+    end
+    if rated and rated.extra and rated.by and rated.after then
+        tipTo:AddLine(L.EXTRA_TIP:format(ns.Sources.Title(rated.by), ns.Sources.Title(rated.after)),
+            0.6, 0.6, 0.6, true)
+    end
+end
+
+-- For a page the game has to pick (HiddenPage.lua), `line` one of M.LinesOf's:
+-- what a tooltip says of it under the item, as one text; a quest's tooltip,
+-- whole, on another one than the game's.
+local function tipAside(line, to, write)
+    local s, c, t = subject, cols, tipTo
+    subject, cols, tipTo, clicks = line.of, line.cols, to, false
+    local ok, err = pcall(write, line.d)
+    subject, cols, tipTo, clicks = s, c, t, true
+    if not ok then ns.Debug(tostring(err)) end
+end
+
+function M.TipText(line)
+    local t = ns.TipSheet()
+    tipAside(line, t, function(d)
+        rowDetails(d)
+        rateTip(d)
+    end)
+    return #t.lines > 0 and table.concat(t.lines, "\n") or nil
+end
+
+function M.TipQuest(tip, row, line)
+    tipAside(line, tip, function(d) questTip(row, d) end)
 end
 
 -- Tooltips: an item (its page on click), a source, a world drop tranche.
@@ -2276,26 +2329,7 @@ function ns.ItemRowEnter(row)
         local hint = src.kind == "npc" and ns.Wish.ClickHint(true)
         if hint then GameTooltip:AddLine(hint, 0.6, 0.6, 0.6) end
     end
-    -- where the chance comes from, when it is not classic-db's own
-    local rated = rowEntry(e)
-    local origin = rated and ((rated.unsure and rated.origin == "x" and L.RATE_BETTER)
-        or (rated.unsure and (rated.quest and L.RATE_UNSURE or L.RATE_DOUBT))
-        or (rated.origin == "f" and (rated.p > 0 and L.RATE_FOREVER or L.RATE_FOREVER_NONE))
-        or (rated.origin == "v" and L.RATE_VERIFIED)
-        or (rated.origin == "x" and L.RATE_FIXED)) or nil
-    if origin then GameTooltip:AddLine(origin, 0.6, 0.6, 0.6, true) end
-    if rated and rated.src then
-        GameTooltip:AddLine((rated.noRate and L.SRC_NO_RATE or L.SRC_RATE):format(ns.Sources.Title(rated.src)),
-            0.6, 0.6, 0.6, true)
-    end
-    -- how many loots it rests on, when the database says so
-    if rated and rated.n and rated.p > 0 then
-        GameTooltip:AddLine((rated.thin and L.RATE_THIN or L.RATE_LOOTS):format(rated.n), 0.6, 0.6, 0.6, true)
-    end
-    if rated and rated.extra and rated.by and rated.after then
-        GameTooltip:AddLine(L.EXTRA_TIP:format(ns.Sources.Title(rated.by), ns.Sources.Title(rated.after)),
-            0.6, 0.6, 0.6, true)
-    end
+    rateTip(e)
     GameTooltip:Show()
 end
 

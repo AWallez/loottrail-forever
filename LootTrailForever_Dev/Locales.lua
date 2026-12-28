@@ -690,7 +690,7 @@ local L = {
     NAV_RECENT_ALL = "See all: the history",
     NAV_HERE = "Where you are",
     HIDDEN_HINT = "Creature hidden by the game in %s: its loot is on the instance's page.",
-    HIDDEN_PAGE_NOTE = "The game hides which creature this is: its loot can be read here, not clicked.",
+    HIDDEN_PAGE_NOTE = "The game hides which creature this is: hover an item to see it, a click cannot open it.",
     PLACE_NOTE = "The game hides from addons which creature you point at: it is in this list.",
     PLACE_BOSSES = "Bosses (%d)",
     PLACE_RARES = "Rares (%d)",
@@ -2209,7 +2209,7 @@ local function french()
     L.NAV_RECENT_ALL = "Tout voir : l'historique"
     L.NAV_HERE = "Où vous êtes"
     L.HIDDEN_HINT = "Monstre caché par le jeu dans %s : son butin est sur la page de l'instance."
-    L.HIDDEN_PAGE_NOTE = "Le jeu cache quel monstre c'est : son butin se lit ici, sans pouvoir cliquer dessus."
+    L.HIDDEN_PAGE_NOTE = "Le jeu cache quel monstre c'est : survolez un objet pour le voir, un clic ne peut pas l'ouvrir."
     L.PLACE_NOTE = "Le jeu cache aux addons le monstre visé : il est dans cette liste."
     L.PLACE_BOSSES = "Boss (%d)"
     L.PLACE_RARES = "Rares (%d)"
