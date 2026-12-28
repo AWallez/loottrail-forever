@@ -12,11 +12,17 @@ Survolez un monstre ou un coffre pour voir ce qu'il donne. Cherchez un objet pou
 
 En français et en anglais. Anciennement LootFinder Forever : vos réglages sont repris.
 
+![The map of Winterspring: the best places to farm Runecloth, circled and numbered, and a recorded thorium route](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/map.jpg)
+
 ---
 
 # English
 
 ## See what drops
+
+![The page of a boss, with its loot sorted by chance](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/boss.png)
+
+![The tooltips of a boss, an item and an ore vein](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/tooltips.png)
 
 - Hover a creature, a chest or a bag: its tooltip lists what it gives, sorted by chance, in quality colors. Hold Ctrl to see more.
 - Hold Alt over any item to see where to get it.
@@ -32,10 +38,14 @@ En français et en anglais. Anciennement LootFinder Forever : vos réglages sont
 
 ## Know where to farm it
 
+![The page of an item, open on its best farming places](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/where-to-farm.png)
+
 - "Where to farm" gives the best place of each zone for your level: how many creatures there are, how fast they come back, and how many items to expect in one round.
 - The places show on the world map, circled and numbered. One click turns one into a route.
 
 ## Farm with the map
+
+![The Map tab, with the ore veins to show](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/ore.png)
 
 - Choose what the world map and the minimap show: chests, ore, herbs, fishing pools, cloth, creatures to skin or pickpocket, rares, or your own lists.
 - Keep only what you can open, mine, pick or skin with your current skill.
@@ -44,12 +54,16 @@ En français et en anglais. Anciennement LootFinder Forever : vos réglages sont
 
 ## Record your farm routes
 
+![A recorded route, with its laps and its stops](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/route.png)
+
 - Start recording and farm as usual: the route notes what you open and kill, and the way you walk.
 - Go around several times: your laps merge into one line, with the average time of a lap.
 - Follow the marker from point to point, fix a wrong turn, or merge two routes.
 - Export a route as text and send it to a friend. It holds neither your name nor your realm.
 
 ## Follow what you are after
+
+![The Followed tab: what to go and get, and what to craft](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/followed.png)
 
 - Alt-click an item to follow it. It gets a star in your bags, the places that give it show on the map, and you are warned when it is in a loot window.
 - The Followed tab splits them in two: what to go and get, with its best source, and what to craft, with its materials.
@@ -107,6 +121,10 @@ World of Warcraft content and materials are trademarks and copyrights of Blizzar
 
 ## Voir ce qui tombe
 
+![La page d'un boss, avec son butin trié par chance](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/fr/boss.png)
+
+![Les infobulles d'un boss, d'un objet et d'un filon](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/fr/tooltips.png)
+
 - Survolez un monstre, un coffre ou un sac : son infobulle liste ce qu'il donne, trié par chance, dans la couleur de sa qualité. Maintenez Ctrl pour en voir plus.
 - Maintenez Alt sur n'importe quel objet pour savoir où l'obtenir.
 - Ouvrez la page d'un monstre pour tout voir : son butin propre, les objets de quête, le vol à la tire, le dépeçage et le butin mondial, chacun dans sa section.
@@ -121,10 +139,16 @@ World of Warcraft content and materials are trademarks and copyrights of Blizzar
 
 ## Savoir où le farmer
 
+![La page d'un objet, ouverte sur ses meilleurs endroits où farmer](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/fr/where-to-farm.png)
+
 - « Où farmer » donne le meilleur endroit de chaque zone pour votre niveau : combien de monstres s'y trouvent, en combien de temps ils reviennent, et combien d'objets espérer par passage.
 - Les endroits s'affichent sur la carte du monde, entourés et numérotés. Un clic en fait une route.
 
 ## Farmer avec la carte
+
+![La carte de Berceau-de-l'Hiver : les meilleurs endroits où farmer l'étoffe runique, entourés et numérotés, et une route de thorium enregistrée](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/fr/map.jpg)
+
+![L'onglet Carte, avec les filons à afficher](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/fr/ore.png)
 
 - Choisissez ce que montrent la carte du monde et la minicarte : coffres, minerais, herbes, bancs de poissons, tissus, monstres à dépecer ou à voler, rares, ou vos propres listes.
 - Gardez seulement ce que vous pouvez ouvrir, miner, cueillir ou dépecer avec votre niveau actuel.
@@ -133,12 +157,16 @@ World of Warcraft content and materials are trademarks and copyrights of Blizzar
 
 ## Enregistrer vos routes de farm
 
+![Une route enregistrée, avec ses boucles et ses points](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/fr/route.png)
+
 - Lancez l'enregistrement et farmez comme d'habitude : la route note ce que vous ouvrez et tuez, et le chemin que vous suivez.
 - Faites plusieurs tours : vos boucles se fondent en une seule ligne, avec la durée moyenne d'un tour.
 - Suivez le repère de point en point, corrigez un détour, ou fusionnez deux routes.
 - Exportez une route en texte et envoyez-la à un ami. Elle ne contient ni votre nom ni votre royaume.
 
 ## Suivre ce que vous cherchez
+
+![L'onglet Suivis : ce qu'il faut aller chercher, et ce qu'il faut fabriquer](https://raw.githubusercontent.com/AWallez/loottrail-forever/main/images/fr/followed.png)
 
 - Alt-clic sur un objet pour le suivre. Il a une étoile dans vos sacs, les endroits qui le donnent s'affichent sur la carte, et vous êtes prévenu quand il est dans une fenêtre de butin.
 - L'onglet Suivis les range en deux groupes : à aller chercher, avec la meilleure source, et à fabriquer, avec les matériaux.
