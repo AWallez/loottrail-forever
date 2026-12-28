@@ -240,7 +240,7 @@ function CreateFrame(kind, name, ...)
     local f = realCreate(kind, name, ...)
     if kind == "GameTooltip" then
         f.shown = false
-        function f:SetOwner() wipe(previewLines) end
+        function f:SetOwner(o) self.owner = o wipe(previewLines) end
         function f:AddLine(t) previewLines[#previewLines + 1] = t end
         function f:AddDoubleLine(x, y) previewLines[#previewLines + 1] = x .. "  ||  " .. y end
     end
@@ -565,6 +565,26 @@ do
     W.Check(db)
     local l = W.GetList("l2")
     ok(l.off.rare and l.skip[a.id] and W.Base().off.poor and W.Base().off.questother, "the boxes are kept")
+end
+
+-- the window closed on a list (28/12): names that load later must not bring the preview
+-- back alone on the screen, where nothing would close it any more
+do
+    ns.ShowMain("wish", function() ns.WishOpenList("l2") end) RunTimers(5)
+    local tipFrame, main = _G.LootTrailForeverListPreview, _G.LootTrailForeverMainFrame
+    ok(tipFrame.shown, "the page of a list open: its preview is there")
+    local pane = tipFrame.owner
+    main:Hide()
+    if pane then pane.scripts.OnHide(pane) end -- the game tells the frames inside
+    ok(not tipFrame.shown, "the window closed: gone with it")
+    ns.RefreshListPage() RunTimers(5)
+    ok(not tipFrame.shown, "names have loaded, the window closed: it stays away")
+    main:Show()
+    if pane then pane.scripts.OnShow(pane) end
+    RunTimers(5)
+    ok(tipFrame.shown, "the window open again: back with it")
+    ns.HideMain()
+    if pane then pane.scripts.OnHide(pane) end
 end
 
 --@@--

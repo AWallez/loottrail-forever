@@ -267,7 +267,9 @@ function ns.NewTipPreview(pane, name)
     -- fill(tip) writes it.
     local function draw(fill)
         local main = _G.LootTrailForeverMainFrame
-        if not main then return P.Hide() end
+        -- the page may be drawn again with the window closed (names that load):
+        -- nothing would take the tooltip off the screen then
+        if not (main and pane:IsVisible()) then return P.Hide() end
         if not tip then
             tip = CreateFrame("GameTooltip", name or "LootTrailForeverListPreview", UIParent, "GameTooltipTemplate")
             tip:SetClampedToScreen(true)
