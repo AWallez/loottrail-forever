@@ -1,14 +1,20 @@
 r"""Publishes a version: what the GitHub workflows call (.github/workflows).
 
-    python -I release.py due 3                  is the last version 3 days old? (yes, no)
-    python -I release.py next                   the version after the last one
+    python -I release.py due 7                  is the last data update 7 days old? (yes, no)
+    python -I release.py news                   are new features waiting to go out? (yes, no)
+    python -I release.py next                   the version to publish
     python -I release.py state                  what update.py ended with: rien, essai, pret, bloque
     python -I release.py why                    what stopped it
     python -I release.py stamp 2.0.1            writes it in the .toc
-    python -I release.py notes 2.0.1 <file>     what a data update brings, from update.py's resultat.json;
-                                                also put on top of CHANGELOG.md
+    python -I release.py notes 2.0.1 <file>     what it brings: the new features, the data update (from
+                                                update.py's resultat.json) or both; also put on top of
+                                                CHANGELOG.md
     python -I release.py send <zip> <notes> [--dry]
                                                 to CurseForge, with the key in CF_API_KEY
+
+New features wait with their changelog in NOUVEAUTES.md, at the root: written
+like a part of CHANGELOG.md, from its "## 2.1.0" on. It goes once published.
+Code that would go out without it stops everything (next).
 
 A version is a tag, v2.0.1. --dry asks CurseForge for the game's versions and
 sends nothing."""
@@ -25,7 +31,10 @@ import uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOC = os.path.normpath(os.path.join(HERE, "..", "LootTrailForever_Dev.toc"))
 WORK = os.path.normpath(os.environ.get("LOOTTRAIL_WORK") or os.path.join(HERE, "..", "..", "reprise", "sources"))
+RESULT = os.path.join(WORK, "resultat.json")
 LOG = os.path.normpath(os.path.join(HERE, "..", "..", "CHANGELOG.md"))
+NEWS = os.path.normpath(os.path.join(HERE, "..", "..", "NOUVEAUTES.md"))
+DATA_COMMIT = "Donnees : version"  # how the workflow's commits of a data update begin
 PROJECT = 1818697  # curseforge.com/wow/addons/loottrail-forever
 SITE = "https://wow.curseforge.com/api/"
 FOREVER = 88568  # CurseForge's number for the versions of WoW Forever
@@ -38,17 +47,41 @@ def git(*args):
 
 
 def last():
-    """The last version and when its tag was made."""
-    tags = re.findall(r"^v(\d+)\.(\d+)\.(\d+) (\d+)$", git("tag", "--format=%(refname:short) %(creatordate:unix)"), re.M)
+    tags = re.findall(r"^v(\d+)\.(\d+)\.(\d+)$", git("tag"), re.M)
     if not tags:
         sys.exit("no version yet: tag the first one by hand")
-    *v, t = max(tuple(map(int, x)) for x in tags)
-    return v, t
+    return max(tuple(map(int, x)) for x in tags)
 
 
 def due(days):
-    age = datetime.datetime.now().timestamp() - last()[1]
+    made = git("log", "-1", "--format=%ct", "--grep=^" + DATA_COMMIT).strip()
+    age = datetime.datetime.now().timestamp() - int(made or 0)
     return age > (float(days) - 0.25) * 86400  # (a run may start a little early)
+
+
+def news():
+    """The new features: their version, the English lines, the French ones. None: nothing waits."""
+    if not os.path.exists(NEWS):
+        return None
+    with open(NEWS, encoding="utf-8") as f:
+        m = re.fullmatch(r"## (\d+)\.(\d+)\.(\d+)\n+### English\n+(.+?)\n+### Français\n+(.+?)\s*", f.read(), re.S)
+    if not m:
+        sys.exit("NOUVEAUTES.md: expected '## 2.1.0', then '### English' and '### Français' with their lines")
+    return tuple(map(int, m.group(1, 2, 3))), m[4], m[5]
+
+
+def following():
+    a, b, c = v = last()
+    new = news()
+    if new:
+        if new[0] <= v:
+            sys.exit("NOUVEAUTES.md says %d.%d.%d, but %d.%d.%d is already out" % (*new[0], *v))
+        return "%d.%d.%d" % new[0]
+    changed = [f for f in git("diff", "--name-only", "v%d.%d.%d" % v, "HEAD", "--", ":/LootTrailForever_Dev", ":/LootFinderForever_Dev").split("\n")
+               if re.search(r"\.(lua|xml)$", f) and not re.search(r"/(Data|tools|dist)/", f)]
+    if changed:
+        sys.exit("the addon changed since the last version, with no NOUVEAUTES.md to tell the players: " + ", ".join(changed))
+    return "%d.%d.%d" % (a, b, c + 1)
 
 
 def stamp(version):
@@ -61,11 +94,13 @@ def stamp(version):
 
 
 def outcome():
-    with open(os.path.join(WORK, "resultat.json"), encoding="utf-8") as f:
+    with open(RESULT, encoding="utf-8") as f:
         return json.load(f)
 
 
-def notes(version, result):
+def notes(version, result, new):
+    if not result:
+        return "\n".join(["## " + version, "", "### English", "", new[1], "", "### Français", "", new[2], ""])
     n = result["nouveautes"]
     y, m, d = map(int, result["classicdb"].split("-"))
     f = list(map(int, result["forever"].split(".")))
@@ -89,11 +124,15 @@ def notes(version, result):
                 "loot": "Butin ou chances mis à jour pour 1 monstre ou coffre",
                 "rewards": "Récompenses mises à jour pour 1 quête", "places": "Emplacements mis à jour pour 1 monstre ou coffre"})
     day = lambda y, m, d, k: "%d %s" % (d, MONTHS[0][m - 1]) if k else "%s %d" % (MONTHS[1][m - 1], d)
+    if new:
+        intro = (new[1] + "\n\n**Data**", new[2] + "\n\n**Données**")
+    else:
+        intro = ("Data update: the addon itself does not change.\n", "Mise à jour des données : l'addon lui-même ne change pas.\n")
     return "\n".join([
         "## " + version, "", "### English", "",
-        "Data update: the addon itself does not change.", "", *(en or ["- Small corrections"]), "",
+        intro[0], *(en or ["- Small corrections"]), "",
         "Sources: forever-db (%s) and CMaNGOS classic-db (%s)." % (day(*f[:3], 0), day(y, m, d, 0)), "", "### Français", "",
-        "Mise à jour des données : l'addon lui-même ne change pas.", "", *(fr or ["- Petites corrections"]), "",
+        intro[1], *(fr or ["- Petites corrections"]), "",
         "Sources : forever-db (%s) et CMaNGOS classic-db (%s)." % (day(*f[:3], 1), day(y, m, d, 1)), ""])
 
 
@@ -140,9 +179,10 @@ def main(what, *args):
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # (read by bash)
     if what == "due":
         print("yes" if due(args[0]) else "no")
+    elif what == "news":
+        print("yes" if news() else "no")
     elif what == "next":
-        a, b, c = last()[0]
-        print("%d.%d.%d" % (a, b, c + 1))
+        print(following())
     elif what == "state":
         print(outcome()["etat"])
     elif what == "why":
@@ -150,7 +190,8 @@ def main(what, *args):
     elif what == "stamp":
         stamp(args[0])
     elif what == "notes":
-        text = notes(args[0], outcome())
+        data = os.path.exists(RESULT) and outcome()
+        text = notes(args[0], data if data and data["etat"] == "pret" else None, news())
         with open(args[1], "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         with open(LOG, encoding="utf-8", newline="") as f:
@@ -158,6 +199,8 @@ def main(what, *args):
         head, last_one = log.split("\n## ", 1)
         with open(LOG, "w", encoding="utf-8", newline="") as f:
             f.write(head + "\n" + text + "\n## " + last_one)
+        if os.path.exists(NEWS):
+            os.remove(NEWS)
         print(text)
     elif what == "send":
         send(args[0], args[1], "--dry" in args)

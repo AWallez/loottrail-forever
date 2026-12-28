@@ -44,7 +44,7 @@ Use the CurseForge app, or take the zip from the [releases](../../releases) and 
 
 ## The data updates itself
 
-Every three days, a [GitHub task](.github/workflows/donnees.yml) takes the latest [forever-db](https://github.com/foreverfraddons/forever-db) and [CMaNGOS classic-db](https://github.com/cmangos/classic-db), rebuilds the addon's data, runs the tests and publishes a new version on CurseForge.
+Every seven days, a [GitHub task](.github/workflows/donnees.yml) takes the latest [forever-db](https://github.com/foreverfraddons/forever-db) and [CMaNGOS classic-db](https://github.com/cmangos/classic-db), rebuilds the addon's data, runs the tests and publishes a new version on CurseForge.
 
 If nothing changed, nothing is published. If too much data disappears, if too many chances jump at once or if a test fails, it stops and waits for me to look.
 
@@ -95,7 +95,7 @@ Utilisez l'application CurseForge, ou prenez le zip dans les [versions](../../re
 
 ## Les données se mettent à jour toutes seules
 
-Tous les trois jours, une [tâche GitHub](.github/workflows/donnees.yml) prend les dernières versions de [forever-db](https://github.com/foreverfraddons/forever-db) et de [CMaNGOS classic-db](https://github.com/cmangos/classic-db), refait les données de l'addon, lance les tests et publie une nouvelle version sur CurseForge.
+Tous les sept jours, une [tâche GitHub](.github/workflows/donnees.yml) prend les dernières versions de [forever-db](https://github.com/foreverfraddons/forever-db) et de [CMaNGOS classic-db](https://github.com/cmangos/classic-db), refait les données de l'addon, lance les tests et publie une nouvelle version sur CurseForge.
 
 Si rien n'a changé, rien n'est publié. Si trop de données disparaissent, si trop de chances changent d'un coup ou si un test échoue, elle s'arrête et attend que je regarde.
 

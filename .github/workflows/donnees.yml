@@ -1,12 +1,19 @@
-# Every three days: the last data of forever-db and ClassicDB, a new version of
-# the addon if something changed, sent to CurseForge. Looks every morning, so
-# that a day that went wrong is caught up the next one.
+# Publishes the addon on CurseForge, with its changelog, in two cases.
+# - Every seven days: the last data of forever-db and ClassicDB, if something
+#   changed. Looks every morning, so that a day that went wrong is caught up the
+#   next one.
+# - New features: as soon as their changelog, NOUVEAUTES.md, is pushed with them.
+#   Pushing that file is the go: never before they are finished and approved.
+# Features that wait when the data goes out leave with it, in one version.
 # Nothing goes out when a check says no: an issue tells what happened.
-name: Mise à jour des données
+name: Mise à jour de l'addon
 
 on:
   schedule:
     - cron: '23 4 * * *'
+  push:
+    branches: [main]
+    paths: ['NOUVEAUTES.md']
   workflow_dispatch:
     inputs:
       envoi:
@@ -24,7 +31,7 @@ permissions:
 concurrency: publication
 
 jobs:
-  donnees:
+  version:
     runs-on: windows-latest # the tools: PowerShell and C# for one of them
     timeout-minutes: 90
     environment: curseforge
@@ -37,23 +44,28 @@ jobs:
     env:
       LOOTTRAIL_WORK: ${{ github.workspace }}\reprise\sources
       TOOLS: LootTrailForever_Dev/tools
-      REAL: ${{ github.event_name == 'schedule' || inputs.envoi }}
+      REAL: ${{ github.event_name != 'workflow_dispatch' || inputs.envoi }}
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main # as it is now: a run may have waited for another one
           fetch-depth: 0
 
-      - name: Trois jours depuis la dernière version ?
+      - name: Des nouveautés, des données à refaire ?
         id: due
         run: |
-          go=yes
-          [ "$GITHUB_EVENT_NAME" = schedule ] && go=$(python -I $TOOLS/release.py due 3)
-          echo "go=$go" | tee -a "$GITHUB_OUTPUT"
+          news=$(python -I $TOOLS/release.py news)
+          case "$GITHUB_EVENT_NAME" in
+            push) data=no ;;
+            schedule) data=$(python -I $TOOLS/release.py due 7) ;;
+            *) data=yes ;;
+          esac
+          { echo "news=$news"; echo "data=$data"; } | tee -a "$GITHUB_OUTPUT"
 
       - name: Prendre et refaire les données
         id: data
-        if: steps.due.outputs.go == 'yes'
+        if: steps.due.outputs.data == 'yes'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ACCEPT: ${{ inputs.accepter && '--accepter' || '' }}
@@ -62,13 +74,26 @@ jobs:
           state=$(python -I $TOOLS/release.py state)
           echo "state=$state" | tee -a "$GITHUB_OUTPUT"
 
+      # the morning run leaves features alone unless the data goes out too: they have their own run
+      - name: Quelque chose à publier ?
+        id: what
+        env:
+          NEWS: ${{ steps.due.outputs.news }}
+          STATE: ${{ steps.data.outputs.state }}
+        run: |
+          kind=
+          [ "$NEWS" = yes ] && [ "$GITHUB_EVENT_NAME" != schedule ] && kind=nouveautes
+          [ "$STATE" = pret ] && kind=donnees
+          echo "kind=$kind" | tee -a "$GITHUB_OUTPUT"
+          [ -z "$kind" ] || python -I $TOOLS/release.py next
+
       - name: Tests
-        if: steps.data.outputs.state == 'pret'
-        run: node banc-de-test/lancer.mjs --together 4 --new-data
+        if: steps.what.outputs.kind
+        run: node banc-de-test/lancer.mjs --together 4 ${{ steps.what.outputs.kind == 'donnees' && '--new-data' || '' }}
 
       - name: Fabriquer la version
         id: build
-        if: steps.data.outputs.state == 'pret'
+        if: steps.what.outputs.kind
         run: |
           version=$(python -I $TOOLS/release.py next)
           python -I $TOOLS/release.py stamp "$version"
@@ -89,11 +114,15 @@ jobs:
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           VERSION: ${{ steps.build.outputs.version }}
+          KIND: ${{ steps.what.outputs.kind }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add LootTrailForever_Dev banc-de-test/bench/regress.txt CHANGELOG.md
-          git commit -q -m "Donnees : version $VERSION"
+          git rm -q --cached --ignore-unmatch NOUVEAUTES.md
+          title="Donnees : version $VERSION" # release.py's due looks for it
+          [ "$KIND" = nouveautes ] && title="Nouveautes : version $VERSION"
+          git commit -q -m "$title"
           git push --dry-run -q origin HEAD:main
           dry=--dry; [ "$REAL" = true ] && dry=
           python -I $TOOLS/release.py send "LootTrailForever_Dev/dist/LootTrailForever-$VERSION.zip" "$RUNNER_TEMP/notes.md" $dry
@@ -120,15 +149,15 @@ jobs:
           sent="rien n'a été envoyé"
           [ "$SENT" = success ] && [ "$REAL" = true ] && sent="mais la version $VERSION est déjà sur CurseForge : l'enregistrer ici à la main (commit et étiquette) avant la prochaine"
           {
-            echo "La mise à jour des données s'est arrêtée, $sent."
+            echo "La mise à jour de l'addon s'est arrêtée, $sent."
             echo
             echo "Le détail : $RUN"
             echo
             [ "$DATA" = failure ] && python -I $TOOLS/release.py why || true
             echo
-            echo "Si un contrôle a refusé des données et que c'est normal, relancer la tâche à la main en cochant « Accepter »."
+            [ "$DATA" = failure ] && echo "Si un contrôle a refusé des données et que c'est normal, relancer la tâche à la main en cochant « Accepter »." || true
           } > "$RUNNER_TEMP/issue.md"
-          title="Mise à jour des données arrêtée"
+          title="Mise à jour de l'addon arrêtée"
           n=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then gh issue comment "$n" --body-file "$RUNNER_TEMP/issue.md"
           else gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md" --assignee "$GITHUB_REPOSITORY_OWNER"; fi
