@@ -215,6 +215,8 @@ local function render(tooltip, list, maxLines, header, subject, example)
     local db, Wish = ns.db, ns.Wish
     local set = example and (example.set or { example }) or nil
     local held = not example and moreHeld(db) -- more lines, of the same lists
+    local apart = tooltip.apart -- written aside, for a creature the game hides (below)
+    if apart then held = tooltip.more end
     local limit = math.min(MAX_LINES, held and math.max(maxLines, db.tipMoreLines) or maxLines)
 
     local own, active, worldCount = {}, {}, 0
@@ -280,7 +282,7 @@ local function render(tooltip, list, maxLines, header, subject, example)
         return
     end
 
-    if not example then
+    if not example and not apart then
         subject.time = GetTime()
         ns.lastSubject = subject
         if subject.kind == "object" and ns.Farm then ns.Farm.Seen(subject) end
@@ -344,14 +346,14 @@ local function render(tooltip, list, maxLines, header, subject, example)
     local hinted = false
     if db.tipHint and (restCount > 0 or worldCount > 0) then
         local hints = {}
-        if restCount > 0 and not held and hasMoreKey(db) then
+        if restCount > 0 and not held and not apart and hasMoreKey(db) then
             hints[#hints + 1] = L.HINT_MORE_SHORT:format(ns.MoreKeyName(moreKey(db)))
         end
         hints[#hints + 1] = ns.OpenHintShort()
         tooltip:AddLine("  " .. table.concat(hints, " · "), 0.5, 0.5, 0.5)
         hinted = true
     end
-    if not example then watch(tooltip) end
+    if not example and not apart then watch(tooltip) end
     tooltip:Show()
     return hinted -- the "see all" reminder is there
 end
@@ -594,20 +596,6 @@ local function debugOnce(msg)
     end
 end
 
--- In a dungeon or raid the game hides which creature a unit is (its GUID
--- and its name are secret values): the way to its loot is the page of the
--- instance, which lists every creature there. Not marked as shown: nothing
--- may rebuild this tooltip later, the game would leave it empty.
-local function hiddenHint(tooltip, db)
-    debugOnce(L.DBG_SECRET)
-    if not (db.tipCreature and db.tipHint) then return end
-    local place = ns.CurrentPlace()
-    if not place then return end
-    tooltip:AddLine(L.HIDDEN_HINT:format(ns.SubjectName(place)), 0.5, 0.5, 0.5, true)
-    tooltip:AddLine(ns.OpenHint(), 0.5, 0.5, 0.5)
-    tooltip:Show()
-end
-
 -- What a creature or an object gives when an item is used on it (quests: a
 -- jar filled on an ooze's corpse), as Questie shows its quest items: the
 -- item, its quest state, and on the right the item to use. Shown like quest
@@ -619,7 +607,7 @@ local function addUseLines(tooltip, kind, id, db)
     for _, g in ipairs(gives) do
         local active = ns.QuestState(g.item) == "active"
         if ns.Wish.Takes({ id = g.item, quest = true }, from) then
-            if not added and not shown[tooltip] then
+            if not added and not shown[tooltip] and not (tooltip.apart and #tooltip.lines > 0) then
                 tooltip:AddLine(titled(L.LOOT), 1, 0.82, 0)
             end
             added = true
@@ -631,9 +619,189 @@ local function addUseLines(tooltip, kind, id, db)
         end
     end
     if added then
-        shown[tooltip] = true
+        if not tooltip.apart then shown[tooltip] = true end
         tooltip:Show()
     end
+end
+
+-- A creature's loot for its tooltip, and how many items its pockets and its
+-- skin give; nil: nothing to list.
+local function creatureList(npcId, db)
+    local list = ns.GetCreatureLoot(npcId)
+    -- not in classic-db (Forever's own creatures): what the player saw;
+    -- or no loot but an item to use on it
+    if not list and showOwn(db) and ns.Stats.Get("npc", npcId) then list = {} end
+    if not list and #ns.UseGives("npc", npcId) > 0 then list = {} end
+    -- or no loot, but pockets or a skin to show
+    local ways = #ns.Wish.WayLoot(npcId)
+    if not list and ways > 0 then list = {} end
+    return list, ways
+end
+
+-- One grey line: no loot, only money, or a creature the database does not know.
+local function noLootText(npcId)
+    local state = ns.NpcLootState(npcId)
+    return (state == "unknown" and L.TIP_LOOT_UNKNOWN) or (state == "money" and L.TIP_MONEY_ONLY) or L.TIP_NO_LOOT
+end
+
+local function creatureLines(tooltip, npcId, db, list, ways, subject)
+    render(tooltip, list, db.creatureLines, (#list > 0 or ways > 0) and L.LOOT or L.STATS_HEADER, subject)
+    addUseLines(tooltip, "npc", npcId, db)
+end
+
+-- ---------------------------------------------------------------------------
+-- In a dungeon or raid the game hides which creature a unit is (its GUID and
+-- its name are secret values). The tooltip of every creature of the instance
+-- is written ahead, each as one text, and the game picks the one that has the
+-- hidden name (ns.PickByName, Dungeon.lua). When it is none of them: the way
+-- to the instance's page. Never marked as shown: nothing may rebuild this
+-- tooltip later, the game would leave it empty.
+-- ---------------------------------------------------------------------------
+
+local function hex(r, g, b)
+    return ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+end
+
+-- What render writes on in place of a tooltip: the lines, as texts.
+local function sheet(more)
+    local t = { apart = true, more = more, lines = {} }
+    function t:AddLine(text, r, g, b)
+        if r and (r < 1 or g < 1 or b < 1) then text = hex(r, g, b) .. text .. "|r" end
+        self.lines[#self.lines + 1] = text
+    end
+    -- no column on the right: one text has none
+    function t:AddDoubleLine(left, right, _, _, _, r, g, b)
+        self.lines[#self.lines + 1] = left .. "   " .. hex(r, g, b) .. right .. "|r"
+    end
+    function t:Show() end
+    return t
+end
+
+local function hiddenText(npcId, db, more)
+    local t = sheet(more)
+    local list, ways = creatureList(npcId, db)
+    if list then
+        creatureLines(t, npcId, db, list, ways, { kind = "npc", id = npcId })
+    else
+        t:AddLine(noLootText(npcId), 0.6, 0.6, 0.6)
+    end
+    return #t.lines > 0 and table.concat(t.lines, "\n") or nil
+end
+
+-- The instance's creatures, written a few per frame.
+local SLICE, DELAY = 5, 0.5 -- creatures per frame; seconds after what makes them out of date
+local NAMELESS, TRIES = 3, 5 -- seconds before the names the game did not know yet are asked again, how often
+local ready = {} -- [false] and [true] (the "see more" key held): { map, rows = { { name, text } } }
+
+local function startSheets(map, more)
+    local ids = {}
+    for id in pairs(ns.InstanceNpcs(map)) do ids[#ids + 1] = id end
+    table.sort(ids)
+    return { map = map, more = more, ids = ids, at = 0, rows = {}, named = {}, nameless = 0 }
+end
+
+-- The next n of them; true once there is none left.
+local function writeSheets(b, n)
+    for _ = 1, n do
+        b.at = b.at + 1
+        local id = b.ids[b.at]
+        if not id then return true end
+        local name = ns.CreatureName(id) -- the game's own word: it must be the very same
+        local text = name and hiddenText(id, ns.db, b.more)
+        local row = text and b.named[name]
+        if not name then
+            b.nameless = b.nameless + 1
+        elseif row and not row.text:find(text, 1, true) then
+            row.text = row.text .. "\n" .. text -- two creatures of one name
+        elseif text and not row then
+            b.named[name] = { name = name, text = text }
+            b.rows[#b.rows + 1] = b.named[name]
+        end
+    end
+end
+
+local function hiddenRows(map, db)
+    local more = moreHeld(db)
+    local b = ready[more]
+    if not b or b.map ~= map then
+        b = startSheets(map, more)
+        writeSheets(b, #b.ids)
+        ready[more] = b
+    end
+    return b.rows
+end
+
+-- Out of date (a quest, a name, a list, a setting): written again in a moment,
+-- the ones there serve until then.
+local writing, again, tries = false, false, 0
+local function rewrite()
+    if not ns.InsideMap() then
+        ready, tries = {}, 0
+        return
+    end
+    if writing then again = true return end
+    writing, again = true, false
+    local b
+    local function step()
+        local db, map = ns.db, ns.InsideMap()
+        if not (map and db and db.enabled and db.tipCreature) then
+            writing = false
+            return
+        end
+        if not b or b.map ~= map then b = startSheets(map, false) end
+        local ok, done = pcall(writeSheets, b, SLICE)
+        if ok and not done then
+            C_Timer.After(0, step)
+            return
+        end
+        writing = false
+        if not ok then ns.Debug(tostring(done)) return end
+        ready = { [false] = b }
+        if again then
+            rewrite()
+        elseif b.nameless > 0 and tries < TRIES then
+            tries = tries + 1
+            C_Timer.After(NAMELESS, rewrite)
+        end
+    end
+    C_Timer.After(DELAY, step)
+end
+ns.Wish.OnChange(rewrite)
+
+-- The name of the unit a tooltip is about, hidden or not: true and the name.
+local function unitName(tooltip)
+    local ok, name
+    if TooltipUtil and TooltipUtil.GetDisplayedUnit then ok, name = pcall(TooltipUtil.GetDisplayedUnit, tooltip) end
+    if not ok or (not issecret(name) and type(name) ~= "string") then ok, name = pcall(UnitName, "mouseover") end
+    return ok and (issecret(name) or type(name) == "string"), name
+end
+
+local picked = setmetatable({}, { __mode = "k" }) -- the tooltips it is on: the game may call twice for one
+
+local function onHidden(tooltip, db)
+    debugOnce(L.DBG_SECRET)
+    if not db.tipCreature or picked[tooltip] then return end
+    local isPlayer = UnitIsPlayer("mouseover")
+    if not issecret(isPlayer) and isPlayer then return end -- one of the group
+    picked[tooltip] = true
+    local place = db.tipHint and ns.CurrentPlace()
+    local hint, how = place and L.HIDDEN_HINT:format(ns.SubjectName(place)), ns.OpenHint()
+    local map = ns.InsideMap()
+    local rows = map and hiddenRows(map, db)
+    local named, name = unitName(tooltip)
+    if named and rows and #rows > 0 then
+        local grey = hex(0.5, 0.5, 0.5)
+        local other = hint and grey .. hint:gsub(": ", ":\n", 1) .. "\n" .. how .. "|r" or nil
+        local ok, text = ns.PickByName(name, rows, other)
+        if ok then
+            tooltip:AddLine(text, 1, 1, 1, false) -- the game shows the tooltip itself, once we are done
+            return
+        end
+    end
+    if not hint then return end
+    tooltip:AddLine(hint, 0.5, 0.5, 0.5, true)
+    tooltip:AddLine(how, 0.5, 0.5, 0.5)
+    tooltip:Show()
 end
 
 -- Unit tooltips: creatures. Secret values are checked before anything else
@@ -645,7 +813,7 @@ local function OnUnit(tooltip, data)
 
     local guid = data and data.guid
     if issecret(guid) then
-        hiddenHint(tooltip, db)
+        onHidden(tooltip, db)
         return
     end
     local unit
@@ -656,13 +824,13 @@ local function OnUnit(tooltip, data)
     if not guid and unit then
         guid = UnitGUID(unit)
         if issecret(guid) then
-            hiddenHint(tooltip, db)
+            onHidden(tooltip, db)
             return
         end
     end
     if not guid then
         if ok and issecret(u) then
-            hiddenHint(tooltip, db)
+            onHidden(tooltip, db)
         else
             debugOnce(L.DBG_NO_GUID)
         end
@@ -688,23 +856,13 @@ local function OnUnit(tooltip, data)
             end
         end
     end
-    local list = ns.GetCreatureLoot(npcId)
-    -- not in classic-db (Forever's own creatures): what the player saw;
-    -- or no loot but an item to use on it
-    if not list and showOwn(db) and ns.Stats.Get("npc", npcId) then list = {} end
-    if not list and #ns.UseGives("npc", npcId) > 0 then list = {} end
-    -- or no loot, but pockets or a skin to show
-    local ways = #ns.Wish.WayLoot(npcId)
-    if not list and ways > 0 then list = {} end
+    local list, ways = creatureList(npcId, db)
     if not list then
         debugOnce(L.DBG_NO_DATA:format(npcId, name or "?"))
-        -- one grey line: no loot, only money, or a creature the database
-        -- does not know (not for the players' totems and guardians)
+        -- not for the players' totems and guardians
         local mine = unit and UnitPlayerControlled(unit)
         if db.tipCreature and not issecret(mine) and not mine then
-            local state = ns.NpcLootState(npcId)
-            tooltip:AddLine((state == "unknown" and L.TIP_LOOT_UNKNOWN) or (state == "money" and L.TIP_MONEY_ONLY)
-                or L.TIP_NO_LOOT, 0.6, 0.6, 0.6)
+            tooltip:AddLine(noLootText(npcId), 0.6, 0.6, 0.6)
             tooltip:Show()
         end
         return
@@ -712,10 +870,7 @@ local function OnUnit(tooltip, data)
     lastDebug = nil
 
     local subject = { kind = "npc", id = npcId, name = name }
-    if db.tipCreature then
-        render(tooltip, list, db.creatureLines, (#list > 0 or ways > 0) and L.LOOT or L.STATS_HEADER, subject)
-        addUseLines(tooltip, "npc", npcId, db)
-    end
+    if db.tipCreature then creatureLines(tooltip, npcId, db, list, ways, subject) end
     ns.PushHistory("recent", subject)
 end
 
@@ -796,6 +951,7 @@ end
 
 -- (declared above, for renderSources)
 function refreshTooltips()
+    rewrite()
     for tt in pairs(shown) do
         if tt:IsShown() and tt.RefreshData then
             pcall(tt.RefreshData, tt)
@@ -853,12 +1009,18 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
 end)
 
 local events = ns.Guard(CreateFrame("Frame"), "Tooltip.lua")
-for _, ev in ipairs({ "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "QUEST_LOG_UPDATE" }) do
+for _, ev in ipairs({ "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "QUEST_LOG_UPDATE",
+    "PLAYER_ENTERING_WORLD", "LOOT_CLOSED" }) do
     pcall(events.RegisterEvent, events, ev)
 end
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "QUEST_LOG_UPDATE" then
+        rewrite()
         if next(shown) then queueRefresh() end
+        return
+    end
+    if event == "PLAYER_ENTERING_WORLD" or event == "LOOT_CLOSED" then
+        rewrite() -- another instance; the player's own counts
         return
     end
     if event == "LOOT_READY" or event == "LOOT_OPENED" then
@@ -879,7 +1041,7 @@ for _, ev in ipairs({ "LOOT_READY", "LOOT_OPENED" }) do
 end
 
 local function forget(tt)
-    shown[tt] = nil
+    shown[tt], picked[tt] = nil, nil
 end
 
 for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do

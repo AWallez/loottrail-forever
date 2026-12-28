@@ -22,6 +22,7 @@ local function insideMap()
     if issecret(map) or type(map) ~= "number" then return nil end
     return map
 end
+ns.InsideMap = insideMap
 
 -- ---------------------------------------------------------------------------
 -- The wing (Data/Dungeons.lua): from the door the player came in by, the name
@@ -140,6 +141,41 @@ local function fightStarts(encounter, name)
     local wing = ns.PlaceOf("npc", id)
     if wing and wing ~= map and ns.WingMap(wing) == map then setWing(map, wing) end
     ns.Loot.FollowBoss(id)
+end
+
+-- ---------------------------------------------------------------------------
+-- The right text among many, for a creature the game hides. Its name cannot be
+-- read, but the game lets it be handed to some of its own functions and put on
+-- the screen: they compare it with each name known, and only the text of the
+-- creature so named comes out. The addon never learns which one it is.
+-- (The idea is Questie's, the code is ours.)
+-- ---------------------------------------------------------------------------
+
+local ODD = "e\204\129" -- an e, then its accent apart: a text the game calls "not normalized"
+
+local function pick(hidden, rows, other)
+    local digits, wrap = C_StringUtil.TruncateWhenZero, C_StringUtil.WrapString
+    local choose, IDENTICAL, NFC = C_CurveUtil.EvaluateColorValueFromBoolean, Enum.CollationStrength.Identical,
+        Enum.NormalizationForm.Nfc
+    -- the text for 1, nothing for 0: the digit ends a colour code, nobody sees it
+    local function when(n, text) return wrap(digits(n), "|c0000000", "|r" .. text) end
+    local out, none = "", 1
+    for _, row in ipairs(rows) do
+        -- nothing for the same name, an odd text for any other
+        local odd = wrap(digits(C_Intl.CompareStrings(hidden, row.name, IDENTICAL)), ODD, "")
+        local same = C_Intl.IsNormalized(odd, NFC)
+        none = choose(same, 0, none)
+        out = out .. when(choose(same, 1, 0), row.text)
+    end
+    if other then out = out .. when(none, other) end
+    return out
+end
+
+-- hidden: a name, hidden or not; rows: { { name, text }, ... }; other: what to
+-- say when it is none of them, or nil. Back: true and the text, which may only
+-- be shown (not read, compared nor even tested); false when the game cannot.
+function ns.PickByName(hidden, rows, other)
+    return pcall(pick, hidden, rows, other)
 end
 
 -- ---------------------------------------------------------------------------
