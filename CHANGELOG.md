@@ -18,6 +18,9 @@ LootFinder Forever until 1.17.0.
 - More of Forever's own characters have their portrait instead of a question mark.
 - Rares and Followed: the sort menu and the search are on one line.
 
+**Fix**
+- The preview of a list no longer comes back on the screen once the window is closed.
+
 ### Français
 
 **Donjons et raids**
@@ -31,6 +34,9 @@ LootFinder Forever until 1.17.0.
 **Pages**
 - Plus de personnages propres à Forever ont leur portrait au lieu d'un point d'interrogation.
 - Rares et Suivis : le menu de tri et la recherche sont sur une seule ligne.
+
+**Correction**
+- L'aperçu d'une liste ne revient plus à l'écran une fois la fenêtre fermée.
 
 ## 2.0.1
 
