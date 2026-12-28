@@ -74,6 +74,9 @@ Tables Data, when the player has them. The last one is by the Forever Drop
 Tables contributors, https://github.com/valcheffnet/DropTables, under
 CC BY-SA 4.0.
 
+Questie, for the idea of letting the game itself pick the text of a creature
+it hides. The code is ours.
+
 World of Warcraft and all related names are trademarks of Blizzard
 Entertainment. This addon is not affiliated with Blizzard or with any of the
 projects above.
