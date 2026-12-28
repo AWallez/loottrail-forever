@@ -308,6 +308,12 @@ function ns.VendorServes(npc)
     return not side or side == (ns.IsHorde() and "H" or "A")
 end
 
+-- A side's name, "A" or "H", in the game's own words.
+function ns.SideName(side)
+    if side == "A" then return FACTION_ALLIANCE or "Alliance" end
+    return FACTION_HORDE or "Horde"
+end
+
 -- The vendor whose terms speak for an item: the first of the character's own
 -- side, else the first.
 function ns.VendorOf(item)
@@ -499,7 +505,7 @@ function ns.QuestFor(q)
     local mine, names = true, {}
     if side == "A" or side == "H" then
         mine = UnitFactionGroup("player") == (side == "A" and "Alliance" or "Horde")
-        names[1] = side == "A" and (FACTION_ALLIANCE or "Alliance") or (FACTION_HORDE or "Horde")
+        names[1] = ns.SideName(side)
     end
     mask = tonumber(mask)
     if mask then

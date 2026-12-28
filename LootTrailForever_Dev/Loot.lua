@@ -1686,11 +1686,11 @@ local function memberShots(d)
 end
 
 local function vendorInfo(d, tip)
-    -- not one's side · price · level · where · how far · limited stock: a
+    -- the other side's name · price · level · where · how far · limited stock: a
     -- narrow window cuts the end, never the price
     local src = d.src
     local info = { d.how }
-    if d.other then info[#info + 1] = "|cffff6060" .. L.OTHER_SIDE .. "|r" end
+    if d.other then info[#info + 1] = "|cffff6060" .. ns.SideName(ns.IsHorde() and "A" or "H") .. "|r" end
     local price, paid = ns.CostText(d.item, src.id)
     if paid then
         -- currencies, items: on lines of their own

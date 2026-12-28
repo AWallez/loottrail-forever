@@ -257,6 +257,11 @@ do
     local t = enter({ item = PV })
     ok(has(t, "Exalté auprès de Garde Foudrepique") and not has(t, "prix inconnu") and has(t, "encore 36660 points"),
         "the vendor's tooltip says it whole: " .. t)
+    ok(not has(t, "Horde") and not has(t, "Alliance"), "one's own side goes unsaid")
+    for _, r in ipairs(list.data) do
+        if r.kind == "vendor" and r.other then t = enter({ item = r }) break end
+    end
+    ok(has(t, "Horde"), "the other side's vendor: its name: " .. t)
     -- drawn: the name, each thing asked with how far one is, the details
     local row = CreateFrame("Button", nil, UIParent)
     row:SetSize(500, 72)

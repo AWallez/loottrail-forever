@@ -922,7 +922,6 @@ local L = {
     PRICE_UNKNOWN = "price unknown",
     NEED_STANDING = "%s with %s",
     HAVE_OF = "%s / %s",
-    OTHER_SIDE = "other faction",
     NEED_LEFT = "%s more points to %s",
     CURRENCY = "currency %d",
     STANDINGS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" },
@@ -2439,7 +2438,6 @@ local function french()
     L.PRICE_UNKNOWN = "prix inconnu"
     L.NEED_STANDING = "%s auprès de %s"
     L.HAVE_OF = "%s / %s"
-    L.OTHER_SIDE = "autre camp"
     L.NEED_LEFT = "encore %s points jusqu'à %s"
     L.CURRENCY = "monnaie n° %d"
     L.STANDINGS = { "Haï", "Hostile", "Inamical", "Neutre", "Amical", "Honoré", "Révéré", "Exalté" }

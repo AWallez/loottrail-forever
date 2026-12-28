@@ -1104,6 +1104,7 @@ end
 -- title, a subtitle and the horizontal divider. HEADER_H px tall. A page
 -- may paint a zone behind it (h:SetBand).
 local BUTTON_GAP = 6
+local MENU_GAP = 14 -- between the menu and the search box: their art goes beyond them, 5 and 3 px
 -- The side tabs' pictures (Main.lua), wherever one of these pages is meant: the
 -- game's painted icons, each of its own colour to tell the tabs apart.
 ns.TAB_ICONS = {
@@ -1251,9 +1252,15 @@ function ns.CreatePageHeader(parent)
         b.icon:Hide()
     end
 
+    -- The menu goes beside the page's search box when there is one: on the
+    -- title's line, not under it.
+    local function menuBeside(self)
+        return self.menu and self.menu:IsShown() and self.filter and self.filter:IsShown()
+    end
+
     -- What the buttons and the menu take on the subtitle's line.
     local function buttonsWidth(self)
-        local menu = self.menu and self.menu:IsShown() and self.menu:GetWidth() + 10 or 0
+        local menu = self.menu and self.menu:IsShown() and not menuBeside(self) and self.menu:GetWidth() + 10 or 0
         if not self.button:IsShown() then return math.max(4, menu) end
         local w = self.button:GetWidth() + 10 + menu
         for _, b in ipairs({ self.second, self.third }) do
@@ -1287,9 +1294,9 @@ function ns.CreatePageHeader(parent)
         self.sub:SetPoint("RIGHT", parent, "RIGHT", -(inset + buttonsWidth(self)), 0)
     end
 
-    -- How the page is sorted: a menu at the end of the subtitle's line (after
-    -- it, the button when there is one), so it needs no bar of its own under
-    -- the title. nil: none.
+    -- How the page is sorted: a menu on the left of the page's search box,
+    -- else at the end of the subtitle's line (after it, the button when there
+    -- is one), so it needs no bar of its own under the title. nil: none.
     function h:SetMenu(dd)
         if self.menu and self.menu ~= dd then self.menu:Hide() end
         self.menu = dd
@@ -1301,8 +1308,9 @@ function ns.CreatePageHeader(parent)
         self:Layout(self.withPortrait)
     end
 
-    local function filterWidth(self) -- what the search box takes on the title's line
-        return self.filter and self.filter:IsShown() and (FILTER_W + 14) or 0
+    local function filterWidth(self) -- what the search box, and the menu beside it, take on the title's line
+        if not (self.filter and self.filter:IsShown()) then return 0 end
+        return FILTER_W + 14 + (menuBeside(self) and self.menu:GetWidth() + MENU_GAP or 0)
     end
 
     -- The title in the largest of its fonts that does not cut it. After a new
@@ -1351,7 +1359,9 @@ function ns.CreatePageHeader(parent)
         end
         if self.menu then
             self.menu:ClearAllPoints()
-            if self.button:IsShown() then
+            if menuBeside(self) then
+                self.menu:SetPoint("RIGHT", self.filter, "LEFT", -MENU_GAP, 0)
+            elseif self.button:IsShown() then
                 self.menu:SetPoint("RIGHT", self.button, "LEFT", -BUTTON_GAP, 0)
             else
                 self.menu:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -inset - 4, -30) -- its art goes 3 px beyond it

@@ -244,10 +244,10 @@ ok(rows > 2 and unlike == 0, "a creature's items line up: " .. rows .. ", " .. u
 local W = ns.Wish
 UNITS.mouseover = nil
 local function pointOf(f) return f.point or {} end
-do -- the sort's menu, on the subtitle's line
+do -- the sort's menu, on the title's line
     ns.ShowMain("rares")
     local h = ns.MainPane("rares").header
-    ok(h.menu and h.menu:IsShown() and pointOf(h.menu)[1] == "TOPRIGHT", "the rares: their sort in the header")
+    ok(h.menu and h.menu:IsShown() and pointOf(h.menu)[1] == "RIGHT" and pointOf(h.menu)[2] == h.filter, "the rares: their sort beside the search box")
     ns.ShowMain("wish")
     local P = ns.MainPane("wish")
     ok(P.header.menu and P.header.menu:IsShown(), "the followed: theirs too")
