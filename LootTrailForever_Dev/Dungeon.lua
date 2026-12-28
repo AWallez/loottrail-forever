@@ -153,29 +153,58 @@ end
 
 local ODD = "e\204\129" -- an e, then its accent apart: a text the game calls "not normalized"
 
-local function pick(hidden, rows, other)
+-- The hidden name against each row's ({ name, ... }): what ns.MatchText and
+-- ns.MatchAlpha need to show what goes with the right one.
+local function compare(hidden, rows)
     local digits, wrap = C_StringUtil.TruncateWhenZero, C_StringUtil.WrapString
     local choose, IDENTICAL, NFC = C_CurveUtil.EvaluateColorValueFromBoolean, Enum.CollationStrength.Identical,
         Enum.NormalizationForm.Nfc
-    -- the text for 1, nothing for 0: the digit ends a colour code, nobody sees it
-    local function when(n, text) return wrap(digits(n), "|c0000000", "|r" .. text) end
-    local out, none = "", 1
-    for _, row in ipairs(rows) do
+    local same, one, none = {}, {}, 1
+    for i, row in ipairs(rows) do
         -- nothing for the same name, an odd text for any other
         local odd = wrap(digits(C_Intl.CompareStrings(hidden, row.name, IDENTICAL)), ODD, "")
-        local same = C_Intl.IsNormalized(odd, NFC)
-        none = choose(same, 0, none)
-        out = out .. when(choose(same, 1, 0), row.text)
+        same[i] = C_Intl.IsNormalized(odd, NFC)
+        one[i] = digits(choose(same[i], 1, 0)) -- "1" for the same name, else nothing
+        none = choose(same[i], 0, none)
     end
-    if other then out = out .. when(none, other) end
+    return { n = #rows, same = same, one = one, none = digits(none) }
+end
+
+-- hidden: a name, hidden or not. Back: true and the match; false when the
+-- game cannot.
+function ns.NameMatch(hidden, rows)
+    return pcall(compare, hidden, rows)
+end
+
+-- of(i): the text that goes with row i, or nil; other: what to say when it is
+-- none of them, or nil. The text may only be shown: not read, compared nor
+-- even tested.
+function ns.MatchText(m, of, other)
+    local wrap = C_StringUtil.WrapString
+    local out = ""
+    -- the "1" ends a colour code, nobody sees it
+    for i = 1, m.n do
+        local text = of(i)
+        if text then out = out .. wrap(m.one[i], "|c0000000", "|r" .. text) end
+    end
+    if other then out = out .. wrap(m.none, "|c0000000", "|r" .. other) end
     return out
 end
 
--- hidden: a name, hidden or not; rows: { { name, text }, ... }; other: what to
--- say when it is none of them, or nil. Back: true and the text, which may only
--- be shown (not read, compared nor even tested); false when the game cannot.
+-- `alpha` when of(i) is there for the right row, else 0: only to be shown too.
+function ns.MatchAlpha(m, of, alpha)
+    local choose, a = C_CurveUtil.EvaluateColorValueFromBoolean, 0
+    for i = 1, m.n do
+        if of(i) then a = choose(m.same[i], alpha, a) end
+    end
+    return a
+end
+
+-- Both at once, for rows { { name, text }, ... }: true and the text, or false.
 function ns.PickByName(hidden, rows, other)
-    return pcall(pick, hidden, rows, other)
+    local ok, m = ns.NameMatch(hidden, rows)
+    if not ok then return false end
+    return true, ns.MatchText(m, function(i) return rows[i].text end, other)
 end
 
 -- ---------------------------------------------------------------------------

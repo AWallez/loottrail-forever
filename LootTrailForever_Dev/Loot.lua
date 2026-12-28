@@ -1421,6 +1421,7 @@ end
 -- ---------------------------------------------------------------------------
 
 function M.SetSubject(s)
+    ns.HiddenPage.Close()
     local same = s and subject and s.kind == subject.kind and s.id == subject.id
     subject = s
     if not same then
@@ -1488,6 +1489,11 @@ function M.EnsureSubject()
     -- a target the game hides (dungeons, raids)
     if not t and ns.UnitHidden("target") then
         local p = M.HiddenPage()
+        if p and p.kind ~= "npc" and ns.HiddenPage.Can("target") then
+            M.SetSubject(p)
+            ns.HiddenPage.Show("target")
+            return
+        end
         if p and not M.IsShowing(p) then
             M.SetSubject(p)
             return
@@ -1873,6 +1879,73 @@ local function stepInfo(d)
     return table.concat(info, " · ")
 end
 
+local function itemIcon(id) return (GetItemIconByID and GetItemIconByID(id)) or QUESTION_MARK end
+
+-- An item of the loot: its name and what is said of it, its chance.
+local function itemTexts(d)
+    -- the player's own counts after the name: "(you: 1 of 150)"
+    local label = ns.ItemLabel(d)
+    local own = subject and ns.Stats.Text(d.statKind or subject.kind, subject.id, d.id)
+    if own then label = label .. " |cff9d9d9d(" .. own .. ")|r" end
+    local from = ns.Sources.Label(d) -- which database, when it is not the base
+    if from then label = label .. " |cff808080" .. from .. "|r" end
+    local strong = counts(d)
+    if ns.Wish.Is(d.id) then label = ns.Wish.STAR .. " " .. label end
+    if ns.Wish.Is(d.id) or strong or aside(d) then label = label .. ns.Wish.WayText(d) end
+    return label, ns.FormatChance(d.p, strong, d.thin) .. ns.RateMark(d)
+end
+
+-- The same rows as plain texts, for a page the game has to pick (a hidden
+-- creature's, HiddenPage.lua): left, right.
+local function plainTexts(d)
+    local function icon(file) return "|T" .. file .. ":15:15:0:0:64:64:5:59:5:59|t " end
+    local function item(id)
+        return icon(itemIcon(id)) .. ns.QualityHex((GetItemQualityByID and GetItemQualityByID(id)) or 1)
+            .. (ns.SubjectName({ kind = "item", id = id }) or L.UNKNOWN_ITEM:format(id)) .. "|r"
+    end
+    if d.kind == nil then
+        local label, chance = itemTexts(d)
+        return icon(itemIcon(d.id)) .. label, chance
+    elseif d.kind == "header" or d.kind == "sub" then
+        return (isCollapsed(d.key) and "|cff808080" or "|cffffd100") .. d.text .. "|r"
+    elseif d.kind == "note" then
+        return d.text
+    elseif d.kind == "use" then
+        return item(d.id) .. " " .. ns.QuestTag(d.id, ns.QuestState(d.id) == "active")
+            .. " |cffa0a0a0" .. L.USE_WITH:format(ns.SubjectName({ kind = "item", id = d.tool }) or "?") .. "|r"
+    elseif d.kind == "sold" then
+        return item(d.id), ns.CostText(d.id, d.vendor)
+    elseif d.kind == "given" then
+        return "|T" .. QUEST_ICON .. ":15|t |cffffd100" .. ns.QuestTitle(d.quest) .. "|r", ns.QuestStatus(d.quest)
+    end
+end
+
+-- What a creature's page would list, as { left, right, band } lines, without
+-- going to it. most: how many at the most.
+function M.LinesOf(npc, most)
+    local kept = {}
+    for k, v in pairs(view) do kept[k] = v end
+    local s, p, q, o, f, h, c = subject, present, searchText, openHere, fresh, showHidden, cols
+    local lines = {}
+    local ok, err = pcall(function()
+        subject = { kind = "npc", id = npc }
+        subject.list = ns.GetLoot(subject)
+        M.ResetView()
+        analyse(subject.list)
+        for _, d in ipairs(M.Rows()) do
+            if #lines >= most then break end
+            local left, right = plainTexts(d)
+            if left then
+                lines[#lines + 1] = { left = left, right = right, band = d.kind ~= "header" and d.kind ~= "sub" or nil }
+            end
+        end
+    end)
+    for k, v in pairs(kept) do view[k] = v end
+    subject, present, searchText, openHere, fresh, showHidden, cols = s, p, q, o, f, h, c
+    if not ok then ns.Debug(tostring(err)) end
+    return lines
+end
+
 local function setRow(row, d)
     if row.mats then row.mats:Hide() end
     if row.questGo then row.questGo:Hide() end
@@ -1976,17 +2049,8 @@ local function setRow(row, d)
         ns.RowAsHeader(row, text, not M.IsTrancheOpen(d.ref), GameFontHighlightSmall, 14)
         row.right:SetText(chance)
     else
-        -- the player's own counts after the name: "(you: 1 of 150)"
-        local label = ns.ItemLabel(d)
-        local own = subject and ns.Stats.Text(d.statKind or subject.kind, subject.id, d.id)
-        if own then label = label .. " |cff9d9d9d(" .. own .. ")|r" end
-        local from = ns.Sources.Label(d) -- which database, when it is not the base
-        if from then label = label .. " |cff808080" .. from .. "|r" end
-        local strong = counts(d)
-        if ns.Wish.Is(d.id) then label = ns.Wish.STAR .. " " .. label end
-        if ns.Wish.Is(d.id) or strong or aside(d) then label = label .. ns.Wish.WayText(d) end
-        ns.RowAsEntry(row, (GetItemIconByID and GetItemIconByID(d.id)) or QUESTION_MARK,
-            label, ns.FormatChance(d.p, strong, d.thin) .. ns.RateMark(d), d.quality or 1)
+        local label, chance = itemTexts(d)
+        ns.RowAsEntry(row, itemIcon(d.id), label, chance, d.quality or 1)
     end
     -- the comparison: a column per database, their names over the section
     if (d.kind == "header" or d.kind == "sub") and d.cols then
@@ -2421,6 +2485,7 @@ local function bandFor(s)
     s.band = b or false
     return b
 end
+M.BandFor = bandFor
 
 local function updateHeader()
     local h = P.header
@@ -2523,13 +2588,14 @@ end
 -- For Back and Forward (Main.lua): which page this is, a page's name, and all
 -- this one shows (its subject, its filters and orders, its search, where the
 -- list is).
-function P.Where() return subject and (subject.kind .. subject.id) or "" end
+function P.Where() return subject and (subject.kind .. subject.id .. ns.HiddenPage.Key()) or "" end
 function P.Label(state) return state.subject and ns.SubjectLabel(state.subject) or nil end
 
 function P.State()
     local v = {}
     for k, x in pairs(view) do v[k] = type(x) == "table" and copy(x) or x end
     return { subject = pageRef(subject), view = v, search = searchText, hidden = showHidden,
+        creature = ns.HiddenPage.Get(), -- the one the game hides, over the instance's page
         offset = P.list and P.list.offset or 0 }
 end
 
@@ -2538,6 +2604,7 @@ function P.Restore(state)
     for k, x in pairs(state.view) do view[k] = type(x) == "table" and copy(x) or x end
     searchText, showHidden, startAt = state.search, state.hidden, state.offset
     M.Changed()
+    if state.creature then ns.HiddenPage.Put(state.creature) end
 end
 
 local function filterDropdown(kind, width)
@@ -2614,7 +2681,11 @@ local function subjectClick(mouseButton)
     end
 end
 
-function ns.BuildLootPane(pane)
+function ns.BuildLootPane(outer)
+    -- in a frame of its own: a hidden creature's page takes its place
+    local pane = CreateFrame("Frame", nil, outer)
+    pane:SetAllPoints(outer)
+    ns.HiddenPage.Build(outer, pane)
     -- No "Defaults" button here: every new page starts from the default
     -- filters already.
     P.header = ns.CreatePageHeader(pane)
@@ -3013,8 +3084,19 @@ function M.FollowTarget()
     if not ns.db or ns.db.followTarget == false then return end
     local home = ns.IsMainShowing("home")
     if not (home or ns.IsMainShowing("loot")) then return end
-    if not home and subject and subject.kind ~= "npc" then return end
+    local H = ns.HiddenPage
+    if not home and subject and subject.kind ~= "npc" and not H.Showing() then return end
     local s = ns.TargetSubject()
+    if not s and ns.UnitHidden("target") and H.Can("target") then -- the game shows whose page it is
+        local p = M.HiddenPage()
+        if not p or p.kind == "npc" then return end
+        local function show()
+            M.Navigate(p, true, true)
+            H.Show("target")
+        end
+        if home then ns.ShowMain("loot", show) else ns.Step(show, true) end
+        return
+    end
     if not s or (M.IsShowing(s) and not home) then return end
     if not (ns.GetCreatureLoot(s.id) or ns.Stats.Get("npc", s.id)) then return end
     local owner = GameTooltip.GetOwner and GameTooltip:GetOwner()
@@ -3028,7 +3110,10 @@ end
 
 local targetEvents = ns.Guard(CreateFrame("Frame"), "Loot.lua")
 targetEvents:RegisterEvent("PLAYER_TARGET_CHANGED")
-targetEvents:SetScript("OnEvent", function() M.FollowTarget() end)
+targetEvents:SetScript("OnEvent", function()
+    ns.HiddenPage.Moved("target")
+    M.FollowTarget()
+end)
 
 -- A boss's fight starts in a dungeon (Dungeon.lua): the open Loot tab goes to
 -- its page as it goes to a target's, from a creature's page or the dungeon's.
@@ -3054,6 +3139,24 @@ function ns.OpenWindow(s, toggle, fromList)
     ns.ShowMain("loot", function()
         M.Navigate(s, true) -- Back returns to the page shown before
     end)
+end
+
+-- The page of a creature the game hides, over the instance's (s). False when
+-- the game does not allow it.
+local function openHidden(s, unit, toggle)
+    local H = ns.HiddenPage
+    if not H.Can(unit) then return false end
+    if toggle and ns.IsMainShowing("loot") and H.StillThere(unit) then
+        ns.HideMain()
+        return true
+    end
+    ns.PushHistory("history", s)
+    M.TakeRecentSnapshot()
+    ns.ShowMain("loot", function()
+        M.Navigate(s, true)
+        H.Show(unit)
+    end)
+    return true
 end
 
 -- Any item under the mouse (bags, chat links, loot).
@@ -3094,8 +3197,10 @@ function ns.OpenFromContext(toggle)
     end
     s = s or ns.SubjectFromUnit("mouseover") or ns.SubjectFromUnit("target")
     -- a creature the game hides (dungeons, raids)
-    if not s and (ns.UnitHidden("mouseover") or ns.UnitHidden("target")) then
+    local unit = not s and (ns.UnitHidden("mouseover") and "mouseover" or ns.UnitHidden("target") and "target")
+    if unit then
         s = M.HiddenPage()
+        if s and s.kind ~= "npc" and openHidden(s, unit, toggle) then return end
     end
     if not s and last and GetTime() - (last.time or 0) < 60 then
         s = { kind = last.kind, id = last.id, name = last.name }

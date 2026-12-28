@@ -119,7 +119,14 @@ local function has(s, w) return s:find(w, 1, true) ~= nil end
 local ADDS, SHOWS = 0, 0
 GameTooltip.AddLine = function(_, t) ADDS = ADDS + 1 TIPLINES[#TIPLINES + 1] = t end
 GameTooltip.AddDoubleLine = function(_, a, b) ADDS = ADDS + 1 TIPLINES[#TIPLINES + 1] = a .. " / " .. b end
-local HIDDEN = {}
+-- its last line, and what is written over it once it is there
+local LINES = {}
+GameTooltip.NumLines = function() return #TIPLINES end
+GameTooltip.GetLeftLine = function(_, n)
+    LINES[n] = LINES[n] or { SetText = function(_, t) TIPLINES[n] = t end }
+    return LINES[n]
+end
+GameTooltip.IsShown = function() return true end
 local function clear()
     for _, fn in ipairs({ GameTooltip.scripts and GameTooltip.scripts.OnTooltipCleared or false }) do if fn then fn(GameTooltip) end end
 end
@@ -166,7 +173,7 @@ do
     db.creatureLines = 40
     local state = ns.QuestState
     ns.QuestState = function(id) if quest and id == quest.id then return "active" end return state(id) end
-    ns.RefreshTooltips() RunTimers(60)
+    ns.RefreshTooltips() RunTimers(200)
     local text = seen(hover("Créature " .. who))
     ok(has(text, ns.ItemName(quest.id)), "on the creature that gives it: " .. ns.ItemName(quest.id))
     ns.QuestState = state
@@ -180,17 +187,42 @@ t = seen(hover("Personne"))
 ok(t == "", "no reminders wanted: nothing: " .. t)
 db.tipHint = true
 
--- 4. more lines with the key, held before
+-- 4. more lines with the key, held before or pressed while it shows
 do
     db.creatureLines = 2
-    ns.RefreshTooltips() RunTimers(60)
-    local _, less = seen(hover("Créature " .. EDWIN)):gsub("\n", "")
+    ns.RefreshTooltips() RunTimers(200)
+    local function lines(t) return select(2, seen(t):gsub("\n", "")) end
+    local function there() return plainOf(TIPLINES[1]) end
+    local less = lines(hover("Créature " .. EDWIN))
+    ok(has(seen(there()), "Ctrl"), "it says the key: " .. seen(there()):sub(-120))
     CTRL = true
-    local _, more = seen(hover("Créature " .. EDWIN)):gsub("\n", "")
+    local more = lines(hover("Créature " .. EDWIN))
+    ok(more > less and not has(seen(there()), "Ctrl"), "held before: " .. less .. ", " .. more)
     CTRL = false
-    local _, back = seen(hover("Créature " .. EDWIN)):gsub("\n", "")
-    ok(more > less and back == less, "the key held: " .. less .. ", " .. more .. ", " .. back)
-    ok(not has(seen(hover("Créature " .. EDWIN)), "Ctrl"), "no reminder of a key that would do nothing once it shows")
+    hover("Créature " .. EDWIN)
+    ok(lines(there()) == less, "let go: as before")
+    local tick
+    for _, f in ipairs(FRAMES) do
+        if f.shown and f.elapsed and f.state ~= nil and f.scripts.OnUpdate then
+            tick = function() f.scripts.OnUpdate(f, 1) end
+        end
+    end
+    ok(tick ~= nil, "the keys are watched")
+    if tick then
+        CTRL = true tick()
+        ok(lines(there()) == more and #TIPLINES == 1, "pressed while it shows: " .. lines(there()) .. " of " .. more)
+        ok(issecretvalue(TIPLINES[1]) and has(seen(there()), best(EDWIN)), "still his, still hidden")
+        CTRL = false tick()
+        ok(lines(there()) == less, "let go while it shows")
+        -- it is fading out: left alone
+        UNITS.mouseover = nil
+        CTRL = true tick()
+        ok(lines(there()) == less, "the mouse has left: not touched")
+        CTRL = false tick()
+        clear() TIPLINES = {}
+        CTRL = true tick() CTRL = false
+        ok(#TIPLINES == 0, "cleared: forgotten")
+    end
     db.creatureLines = 10
 end
 
@@ -206,7 +238,7 @@ db.tipCreature = true
 -- 6. the texts are written ahead, a few per frame, and again after a change
 do
     ns.RefreshTooltips()
-    RunTimers(60)
+    RunTimers(200)
     calls = 0
     local before = seen(hover("Créature " .. EDWIN))
     local n = 0
@@ -214,15 +246,15 @@ do
     ok(calls <= n * 9 + 5, "a hover asks the game little: " .. calls .. " calls for " .. n)
     db.tipHeader = false
     ns.RefreshTooltips()
-    RunTimers(60)
+    RunTimers(200)
     local after = seen(hover("Créature " .. EDWIN))
     ok(before:find("^%s*" .. L.LOOT) and not after:find("^%s*" .. L.LOOT .. "\n") and has(after, best(EDWIN)), "a setting changed: written again")
     db.tipHeader = true
     ns.RefreshTooltips()
-    RunTimers(60)
+    RunTimers(200)
     INSIDE = 48 -- Blackfathom Deeps
     FireEvent("PLAYER_ENTERING_WORLD", false, false)
-    RunTimers(60)
+    RunTimers(200)
     ok(has(seen(hover("Créature " .. EDWIN)), "Monstre caché"), "another instance: he is not there")
     INSIDE = nil
     FireEvent("PLAYER_ENTERING_WORLD", false, false)

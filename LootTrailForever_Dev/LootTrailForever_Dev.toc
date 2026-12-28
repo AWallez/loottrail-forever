@@ -60,6 +60,7 @@ UI.lua
 Welcome.lua
 CampsPage.lua
 Loot.lua
+HiddenPage.lua
 RulesPane.lua
 Settings.lua
 Main.lua

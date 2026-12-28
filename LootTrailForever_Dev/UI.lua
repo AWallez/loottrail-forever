@@ -231,6 +231,7 @@ end
 -- round: a texture cut in nine, its corners never stretched. Plain when the game
 -- has not seen the file yet (added while it runs).
 local BAND, CORNER = 0.05, 8
+ns.BAND_ALPHA = BAND
 function ns.SetBand(t, r, g, b, alpha)
     r, g, b, alpha = r or 1, g or 1, b or 1, alpha or BAND
     if t:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Media\\Round") == false then
@@ -1320,13 +1321,16 @@ function ns.CreatePageHeader(parent)
         local room = w > 0 and w + (self.titleRight or 0) - (self.titleLeft or 0) or math.huge
         for _, font in ipairs(TITLE_FONTS) do
             self.title:SetFontObject(font)
+            if self.unread then break end -- no width to compare: its largest font
             if (self.title:GetUnboundedStringWidth() or 0) <= room then break end
         end
         self.title:SetShadowColor(0, 0, 0, 1)
         self.title:SetShadowOffset(1, -1)
     end
 
+    -- text: may be a name the game hides, which nothing here can measure
     function h:SetTitle(text)
+        self.unread = ns.issecret(text)
         self.title:SetText(text)
         self:FitTitle()
     end
@@ -1513,7 +1517,9 @@ function ns.CreatePageHeader(parent)
         t:SetSize(MARKER_H - 2, MARKER_H - 2)
     end
 
+    local UNREAD_W = 260 -- a name the game hides: room for a long one
     local function textWidth(fs)
+        if fs == h.title and h.unread then return UNREAD_W end
         local t = fs:GetText()
         if not t or t == "" then return 0 end
         local shown = fs:GetWidth()

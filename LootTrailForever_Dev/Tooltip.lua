@@ -346,7 +346,7 @@ local function render(tooltip, list, maxLines, header, subject, example)
     local hinted = false
     if db.tipHint and (restCount > 0 or worldCount > 0) then
         local hints = {}
-        if restCount > 0 and not held and not apart and hasMoreKey(db) then
+        if restCount > 0 and not held and hasMoreKey(db) then
             hints[#hints + 1] = L.HINT_MORE_SHORT:format(ns.MoreKeyName(moreKey(db)))
         end
         hints[#hints + 1] = ns.OpenHintShort()
@@ -731,6 +731,28 @@ local function hiddenRows(map, db)
     return b.rows
 end
 
+-- The tooltips it is on: { line, name, other }, what it takes to write the
+-- text again in its place. The game may call twice for one.
+local picked = setmetatable({}, { __mode = "k" })
+
+-- Another text for the ones on screen (the key pressed or let go, a change):
+-- on the line that is there, since the tooltip itself cannot be rebuilt.
+local function rewriteShown()
+    local db, map = ns.db, ns.InsideMap()
+    if not (map and db and next(picked)) then return end
+    local there = UnitExists("mouseover")
+    if not issecret(there) and not there then return end -- left: the game is fading it out
+    for tooltip, p in pairs(picked) do
+        if p.line and tooltip:IsShown() then
+            local ok, text = ns.PickByName(p.name, hiddenRows(map, db), p.other)
+            if ok then
+                p.line:SetText(text)
+                tooltip:Show() -- its size
+            end
+        end
+    end
+end
+
 -- Out of date (a quest, a name, a list, a setting): written again in a moment,
 -- the ones there serve until then.
 local writing, again, tries = false, false, 0
@@ -741,22 +763,30 @@ local function rewrite()
     end
     if writing then again = true return end
     writing, again = true, false
-    local b
+    local b, done = nil, {}
     local function step()
         local db, map = ns.db, ns.InsideMap()
         if not (map and db and db.enabled and db.tipCreature) then
             writing = false
             return
         end
-        if not b or b.map ~= map then b = startSheets(map, false) end
-        local ok, done = pcall(writeSheets, b, SLICE)
-        if ok and not done then
+        if b and b.map ~= map then b, done = nil, {} end
+        b = b or startSheets(map, done[false] ~= nil)
+        local ok, over = pcall(writeSheets, b, SLICE)
+        if not ok then
+            writing = false
+            ns.Debug(tostring(over))
+            return
+        end
+        if over then done[b.more] = b end
+        if not over or (not b.more and hasMoreKey(db)) then -- then the ones for the key
+            if over then b = nil end
             C_Timer.After(0, step)
             return
         end
         writing = false
-        if not ok then ns.Debug(tostring(done)) return end
-        ready = { [false] = b }
+        ready = done
+        rewriteShown()
         if again then
             rewrite()
         elseif b.nameless > 0 and tries < TRIES then
@@ -776,14 +806,18 @@ local function unitName(tooltip)
     return ok and (issecret(name) or type(name) == "string"), name
 end
 
-local picked = setmetatable({}, { __mode = "k" }) -- the tooltips it is on: the game may call twice for one
+local function lastLine(tooltip)
+    local n = tooltip:NumLines()
+    return tooltip.GetLeftLine and tooltip:GetLeftLine(n) or _G[tooltip:GetName() .. "TextLeft" .. n]
+end
 
 local function onHidden(tooltip, db)
     debugOnce(L.DBG_SECRET)
     if not db.tipCreature or picked[tooltip] then return end
     local isPlayer = UnitIsPlayer("mouseover")
     if not issecret(isPlayer) and isPlayer then return end -- one of the group
-    picked[tooltip] = true
+    local p = {}
+    picked[tooltip] = p
     local place = db.tipHint and ns.CurrentPlace()
     local hint, how = place and L.HIDDEN_HINT:format(ns.SubjectName(place)), ns.OpenHint()
     local map = ns.InsideMap()
@@ -795,6 +829,12 @@ local function onHidden(tooltip, db)
         local ok, text = ns.PickByName(name, rows, other)
         if ok then
             tooltip:AddLine(text, 1, 1, 1, false) -- the game shows the tooltip itself, once we are done
+            local found, line = pcall(lastLine, tooltip)
+            p.line, p.name, p.other = found and line or nil, name, other
+            if p.line and hasMoreKey(db) then
+                watcher.state = keyState(db)
+                watcher:Show()
+            end
             return
         end
     end
@@ -950,13 +990,17 @@ function ns.TooltipShowsLoot(tt)
 end
 
 -- (declared above, for renderSources)
-function refreshTooltips()
-    rewrite()
+local function refreshShown()
     for tt in pairs(shown) do
         if tt:IsShown() and tt.RefreshData then
             pcall(tt.RefreshData, tt)
         end
     end
+end
+
+function refreshTooltips()
+    rewrite()
+    refreshShown()
 end
 
 ns.RefreshTooltips = refreshTooltips
@@ -994,7 +1038,7 @@ watcher = ns.Guard(CreateFrame("Frame"), "Tooltip.lua")
 watcher:Hide()
 watcher.elapsed = 0
 watcher:SetScript("OnUpdate", function(self, elapsed)
-    if not next(shown) then
+    if not next(shown) and not next(picked) then
         self:Hide()
         return
     end
@@ -1004,7 +1048,8 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
     local state = keyState(ns.db)
     if state ~= self.state then
         self.state = state
-        refreshTooltips()
+        refreshShown()
+        rewriteShown()
     end
 end)
 
